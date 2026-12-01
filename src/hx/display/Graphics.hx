@@ -347,9 +347,6 @@ class Graphics extends DisplayObject {
 		__sizeDirty = true;
 		setTransformDirty();
 		setFilterDirty();
-		if (__parent != null) {
-			@:privateAccess __parent.__layoutDirty = true;
-		}
 	}
 
 	private static function __makeColor(value:Int):ColorTransform {

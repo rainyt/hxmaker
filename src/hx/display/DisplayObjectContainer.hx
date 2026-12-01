@@ -21,8 +21,6 @@ class DisplayObjectContainer extends DisplayObject {
 	@:noCompletion private var __mouseChildren:Bool = true;
 	@:noCompletion private var __layout:ILayout;
 	@:noCompletion private var __layoutDirty:Bool = false;
-	// 布局进行中标记，防止布局期间读取宽高触发边界计算时重入整棵子树
-	@:noCompletion private var __updatingLayout:Bool = false;
 
 	/**
 	 * 布局
@@ -47,53 +45,25 @@ class DisplayObjectContainer extends DisplayObject {
 		setDirty();
 	}
 
-	/**
-	 * 递归和按需查询共用的布局入口。
-	 * force 为 true 时即使当前节点没有失效也执行一次，保持与原递归逻辑一致；
-	 * 布局期间的重入会被忽略，由外层布局统一消费，避免整棵子树被重复计算。
-	 */
-	private function __updateLayout(force:Bool = false):Void {
-		if (__updatingLayout || (!force && !__layoutDirty))
-			return;
-		__layoutDirty = false;
-		__updatingLayout = true;
-		try {
+	private function __updateLayout() {
+		if (__layoutDirty) {
+			__layoutDirty = false;
 			updateLayout();
-		} catch (error:Dynamic) {
-			__layoutDirty = true;
-			__updatingLayout = false;
-			throw error;
 		}
-		__updatingLayout = false;
 	}
 
 	/**
 	 * 更新布局
 	 */
 	public function updateLayout():Void {
-		// 公开调用仍强制刷新整棵子树；布局期间的重入只执行当前层，不再重复展开。
-		var ownsLayout:Bool = !__updatingLayout;
-		if (ownsLayout) {
-			__layoutDirty = false;
-			__updatingLayout = true;
+		if (layout != null) {
+			layout.update(this.children.filter((object) -> !object.hide && object.includeInLayout));
 		}
-		try {
-			if (layout != null) {
-				layout.update(this.children.filter((object) -> !object.hide && object.includeInLayout));
+		for (object in this.children) {
+			if (object is DisplayObjectContainer) {
+				cast(object, DisplayObjectContainer).updateLayout();
 			}
-			for (object in this.children) {
-				if (object is DisplayObjectContainer) {
-					cast(object, DisplayObjectContainer).__updateLayout(true);
-				}
-			}
-		} catch (error:Dynamic) {
-			__layoutDirty = true;
-			if (ownsLayout)
-				__updatingLayout = false;
-			throw error;
 		}
-		if (ownsLayout)
-			__updatingLayout = false;
 	}
 
 	/**

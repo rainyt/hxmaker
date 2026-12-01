@@ -9,8 +9,7 @@ import hx.layout.AnchorLayoutData;
 import hx.layout.Layout;
 
 /**
- * 布局重入与重复失效回归检查。
- * 用于验证从 main 移植的布局性能优化没有改变原有布局结果。
+ * 验证 1.1.1 的布局刷新顺序，同时确认保留的尺寸判等仍然有效。
  */
 @:access(hx.display.DisplayObject)
 @:access(hx.display.DisplayObjectContainer)
@@ -35,7 +34,7 @@ class LayoutRefreshChecks {
 
 		root.__updateLayout();
 		check(root.layouts == 1 && child.layouts == 1 && leaf.layouts == 1, "首次递归每个容器只布局一次");
-		check(!root.__layoutDirty && !child.__layoutDirty && !leaf.__layoutDirty, "递归布局消费所有子容器的既有失效");
+		check(!root.__layoutDirty && child.__layoutDirty && leaf.__layoutDirty, "按需入口只消费当前容器的失效");
 
 		root.__updateLayout();
 		check(root.layouts == 1 && child.layouts == 1 && leaf.layouts == 1, "没有失效时不重复布局");
@@ -53,31 +52,41 @@ class LayoutRefreshChecks {
 		root.updateLayout();
 		check(root.layouts == 3 && child.layouts == 3 && leaf.layouts == 3, "公开 updateLayout 仍刷新整棵子树");
 
-		// 布局过程中的新失效必须保留给下一次结算，且不能在本次重入消费
+		// 子容器的脏标记由其自己的按需入口消费。
+		child.__updateLayout();
+		check(child.layouts == 4 && leaf.layouts == 4 && !child.__layoutDirty && leaf.__layoutDirty, "按需查询子容器会再次递归布局");
+		leaf.__updateLayout();
+		check(leaf.layouts == 5 && !leaf.__layoutDirty, "叶容器按需消费自己的失效");
+
+		// 布局过程中新产生的失效可被同一次布局里的按需查询立即消费。
 		var changing:LayoutProbe = new LayoutProbe();
 		var invalidating:InvalidatingLayout = new InvalidatingLayout();
 		changing.width = 100;
 		changing.layout = invalidating;
 		changing.__updateLayout();
-		check(invalidating.calls == 1 && changing.__layoutDirty, "布局期间的新失效不能被清空");
+		check(invalidating.calls == 2 && !changing.__layoutDirty, "重入查询立即消费布局期间新增的失效");
 		changing.__updateLayout();
-		check(invalidating.calls == 2 && !changing.__layoutDirty, "后续查询消费布局期间新增的失效");
+		check(invalidating.calls == 2, "已消费的失效不再触发后续布局");
 
-		// 布局抛异常后要恢复失效与重入状态
+		// 旧版按需入口不在异常后自动恢复失效，调用方可显式重试。
 		var failing:LayoutProbe = new LayoutProbe();
 		failing.width = 100;
-		failing.layout = new FailingLayout();
+		var failingLayout:FailingLayout = new FailingLayout();
+		failing.layout = failingLayout;
 		var failed:Bool = false;
 		try {
 			failing.__updateLayout();
 		} catch (error:Dynamic) {
 			failed = true;
 		}
-		check(failed && failing.__layoutDirty && !failing.__updatingLayout, "布局异常后恢复失效与重入状态");
+		check(failed && !failing.__layoutDirty, "异常后不自动恢复已消费的失效");
 		failing.__updateLayout();
-		check(!failing.__layoutDirty && !failing.__updatingLayout, "异常后允许重新布局");
+		check(failingLayout.calls == 1, "未重新失效时不重试");
+		failing.invalidateLayout();
+		failing.__updateLayout();
+		check(failingLayout.calls == 2 && !failing.__layoutDirty, "显式失效后允许重新布局");
 
-		// BoxContainer 内部 box 的脏标记必须被消费，避免后续重复布局
+		// BoxContainer 委托公开更新，内部 box 的失效留给自己的按需入口。
 		var container:BoxContainer = new BoxContainer();
 		container.width = 120;
 		container.height = 80;
@@ -87,9 +96,11 @@ class LayoutRefreshChecks {
 		container.addChild(inside);
 		container.__updateLayout();
 		check(inside.width == 120, "BoxContainer 内部布局生效");
-		check(!container.box.__layoutDirty, "BoxContainer 内部 box 不留下重复布局");
+		check(container.box.__layoutDirty, "BoxContainer 的公开更新不消费内部 box 的失效");
+		container.box.__updateLayout();
+		check(!container.box.__layoutDirty, "内部 box 的按需入口消费自己的失效");
 
-		trace("布局重入与重复失效检查完成");
+		trace("1.1.1 布局刷新兼容检查完成");
 	}
 }
 
@@ -116,14 +127,13 @@ private class InvalidatingLayout extends Layout {
 	}
 }
 
-/** 首次布局抛异常，用于验证状态恢复。 */
+/** 首次布局抛异常，用于验证显式重试。 */
 private class FailingLayout extends Layout {
-	private var failed:Bool = false;
+	public var calls:Int = 0;
 
 	override public function update(children:Array<DisplayObject>):Void {
-		if (!failed) {
-			failed = true;
+		calls++;
+		if (calls == 1)
 			throw "模拟布局异常";
-		}
 	}
 }

@@ -18,6 +18,8 @@ import hx.geom.Rectangle;
 @:access(hx.filters.BloomFilter)
 @:access(hx.filters.GeryFilter)
 @:access(hx.filters.LayerFilter)
+@:access(hx.filters.LabelStrokeFilter)
+@:access(hx.filters.RenderFilter)
 @:access(hx.filters.StageBitmapData)
 @:access(hx.filters.StrokeFilter)
 class FilterLifecycleCheck {
@@ -45,13 +47,19 @@ class FilterLifecycleCheck {
 		var label = new Label();
 		label.stroke();
 		var stroke = label.__filter;
-		stroke.image.data = FilterBitmap.resize(null, 32, 16);
-		var bitmap = stroke.image.data.data;
+		stroke.output.data = FilterBitmap.resize(null, 32, 16);
+		var bitmap = stroke.output.data.data;
+		stroke.__dirty = false;
+		label.color = 0xff0000;
+		check(stroke.__dirty, "文字颜色变化应使描边缓存失效");
+		stroke.__dirty = false;
+		label.setRangeTextFormat(new hx.display.TextFormat(), 0, 1);
+		check(stroke.__dirty, "分段格式变化应使描边缓存失效");
 		label.stroke(0xff0000, 2);
 		check(label.__filter != stroke && bitmap.getWidth() == 0, "重复设置描边应释放旧滤镜");
 		var replacement = label.__filter;
-		replacement.image.data = FilterBitmap.resize(null, 32, 16);
-		var replacementBitmap = replacement.image.data.data;
+		replacement.output.data = FilterBitmap.resize(null, 32, 16);
+		var replacementBitmap = replacement.output.data.data;
 		label.filters = null;
 		check(label.__filter == null && replacementBitmap.getWidth() == 0, "清除列表时应同时释放描边并断开 Label 引用");
 	}
@@ -74,8 +82,28 @@ class FilterLifecycleCheck {
 		stroke.dispose();
 		check(stroke.render == null && input.disposals == 1 && output.disposals == 1, "空文本应释放两张位图，不保留旧输出");
 
+		var labelStroke = new LabelStrokeFilter(1, 0);
+		var labelInput = new RecordedBitmap(25, 15);
+		var labelOutput = new RecordedBitmap(25, 15);
+		labelStroke.source.data = BitmapData.formData(labelInput);
+		labelStroke.output.data = BitmapData.formData(labelOutput);
+		display.bounds.setTo(3, 4, 20.5, 10.25);
+		labelStroke.update(display, 0);
+		check(labelStroke.translateX == 1 && labelStroke.translateY == 2, "增加留白不应移动字面");
+		labelStroke.update(display, 0);
+		check(labelOutput.events.join(",") == "clear,draw", "静态描边应复用输出，不重复绘制");
+		labelStroke.invalidate();
+		labelStroke.update(display, 0);
+		check(labelInput.events.join(",") == "clear,draw,clear,draw", "重建时应清空并复用原字缓存");
+		check(labelOutput.events.join(",") == "clear,draw,clear,draw", "重建时只需一遍滤镜合成");
+		display.bounds.width = 0;
+		labelStroke.invalidate();
+		labelStroke.update(display, 0);
+		labelStroke.dispose();
+		check(labelStroke.render == null && labelInput.disposals == 1 && labelOutput.disposals == 1, "新滤镜清空后应释放两张缓存");
+
 		var gray = new GeryFilter();
-		display.bounds.width = 20;
+		display.bounds.setTo(0, 0, 20, 10);
 		var grayInput = new RecordedBitmap(20, 10);
 		var grayOutput = new RecordedBitmap(20, 10);
 		gray.input.data = BitmapData.formData(grayInput);

@@ -2,6 +2,7 @@ package hx.display;
 
 import hx.render.TextFieldRender;
 import hx.text.TextFieldContextBitmapData;
+import hx.filters.RenderFilter;
 import hx.filters.StrokeFilter;
 #if openfl
 import hx.shader.StrokeShader;
@@ -417,6 +418,12 @@ class Label extends DisplayObject implements IDataProider<String> implements IRo
 	}
 
 	private var __filter:StrokeFilter;
+
+	override private function set_filters(value:Array<RenderFilter>):Array<RenderFilter> {
+		if (__filter != null && (value == null || value.indexOf(__filter) == -1))
+			__filter = null;
+		return super.set_filters(value);
+	}
 
 	/**
 	 * 设置描边，当设置描边后，shader会变更

@@ -3,10 +3,7 @@ package hx.display;
 import hx.render.TextFieldRender;
 import hx.text.TextFieldContextBitmapData;
 import hx.filters.RenderFilter;
-import hx.filters.StrokeFilter;
-#if openfl
-import hx.shader.StrokeShader;
-#end
+import hx.filters.LabelStrokeFilter;
 import hx.core.Hxmaker;
 import hx.geom.Matrix;
 import hx.geom.Rectangle;
@@ -242,11 +239,8 @@ class Label extends DisplayObject implements IDataProider<String> implements IRo
 	 */
 	public function setTextFormatDirty(value:Bool = true):Void {
 		this.__textFormatDirty = value;
-		if (__textFormat != null) {
-			if (__filter != null) {
-				__filter.fontColor = __textFormat.color;
-			}
-		}
+		if (value && __filter != null)
+			__filter.invalidate();
 		this.setDirty();
 		#if hxmaker_openfl
 		if (value)
@@ -417,7 +411,7 @@ class Label extends DisplayObject implements IDataProider<String> implements IRo
 		return super.get_height();
 	}
 
-	private var __filter:StrokeFilter;
+	private var __filter:LabelStrokeFilter;
 
 	override private function set_filters(value:Array<RenderFilter>):Array<RenderFilter> {
 		if (__filter != null && (value == null || value.indexOf(__filter) == -1))
@@ -432,7 +426,7 @@ class Label extends DisplayObject implements IDataProider<String> implements IRo
 	 */
 	public function stroke(color:Int = 0x0, size:Int = 1):Void {
 		#if openfl
-		__filter = new StrokeFilter(size, color, textFormat != null ? textFormat.color : 0x0);
+		__filter = new LabelStrokeFilter(size, color);
 		this.filters = [__filter];
 		#end
 	}

@@ -45,6 +45,7 @@ class RenderFilter {
 		__dirty = true;
 	}
 
+	/** 释放独占资源并断开引用；允许重复调用，不释放借用资源。已销毁的滤镜不可重新挂载。 */
 	public function dispose():Void {
 		render = null;
 	}

@@ -1,0 +1,197 @@
+package;
+
+import hx.core.Engine;
+import hx.core.Hxmaker;
+import hx.core.OpenFlBitmapData;
+import hx.display.BitmapData;
+import hx.display.BlendMode;
+import hx.display.DisplayObject;
+import hx.display.Label;
+import hx.display.Sprite;
+import hx.filters.*;
+import hx.geom.Matrix;
+import hx.geom.Rectangle;
+
+@:access(hx.core.Engine)
+@:access(hx.core.Hxmaker)
+@:access(hx.display.Label)
+@:access(hx.filters.BloomFilter)
+@:access(hx.filters.GeryFilter)
+@:access(hx.filters.LayerFilter)
+@:access(hx.filters.StageBitmapData)
+@:access(hx.filters.StrokeFilter)
+class FilterLifecycleCheck {
+	static function check(value:Bool, message:String):Void {
+		if (!value)
+			throw message;
+	}
+
+	static function checkAttachments():Void {
+		var display = new Sprite();
+		var retained = new CountingFilter();
+		var removed = new CountingFilter();
+		display.filters = [retained, removed, removed];
+		display.filters = [retained];
+		check(removed.disposals == 1 && retained.disposals == 0, "替换只销毁被移除的滤镜，同一实例只销毁一次");
+		display.blendMode = ADD;
+		var blend:AddFilter = cast @:privateAccess display.__blendFilter;
+		var target = blend.displayImage.data.data;
+		display.blendMode = NORMAL;
+		check(blend.render == null && target.getWidth() == 0, "切换混合模式应释放旧目标");
+		display.dispose();
+		display.dispose();
+		check(display.filters == null && retained.disposals == 1, "显示对象销毁只释放剩余滤镜一次");
+
+		var label = new Label();
+		label.stroke();
+		var stroke = label.__filter;
+		stroke.image.data = FilterBitmap.resize(null, 32, 16);
+		var bitmap = stroke.image.data.data;
+		label.stroke(0xff0000, 2);
+		check(label.__filter != stroke && bitmap.getWidth() == 0, "重复设置描边应释放旧滤镜");
+		var replacement = label.__filter;
+		replacement.image.data = FilterBitmap.resize(null, 32, 16);
+		var replacementBitmap = replacement.image.data.data;
+		label.filters = null;
+		check(label.__filter == null && replacementBitmap.getWidth() == 0, "清除列表时应同时释放描边并断开 Label 引用");
+	}
+
+	static function checkLocalFilters():Void {
+		var display = new FixedBounds();
+		var stroke = new StrokeFilter(1);
+		var input = new RecordedBitmap(24, 14);
+		var output = new RecordedBitmap(24, 14);
+		stroke.ready.data = BitmapData.formData(input);
+		stroke.image.data = BitmapData.formData(output);
+		stroke.update(display, 0);
+		stroke.invalidate();
+		stroke.update(display, 0);
+		check(input.events.join(",") == "clear,draw,clear,draw", "复用描边输入时先清空再画字");
+		check(output.events.join(",") == "clear,draw,draw,clear,draw,draw", "同尺寸重建应复用并清空描边输出");
+		display.bounds.width = 0;
+		stroke.invalidate();
+		stroke.update(display, 0);
+		stroke.dispose();
+		check(stroke.render == null && input.disposals == 1 && output.disposals == 1, "空文本应释放两张位图，不保留旧输出");
+
+		var gray = new GeryFilter();
+		display.bounds.width = 20;
+		var grayInput = new RecordedBitmap(20, 10);
+		var grayOutput = new RecordedBitmap(20, 10);
+		gray.input.data = BitmapData.formData(grayInput);
+		gray.image.data = BitmapData.formData(grayOutput);
+		gray.update(display, 0);
+		gray.invalidate();
+		gray.update(display, 0);
+		check(grayInput.events.join(",") == "clear,draw,clear,draw" && grayOutput.events.join(",") == "clear,draw,clear,draw", "灰度应复用两张位图");
+		gray.dispose();
+		gray.dispose();
+		check(grayInput.disposals == 1 && grayOutput.disposals == 1, "灰度两张自有位图应各释放一次");
+	}
+
+	static function checkStageFilters(engine:Engine):Void {
+		var add = new AddFilter();
+		var screen = new ScreenFilter();
+		var blur = new BlurFilter(1, 1);
+		var bloom = new BloomFilter();
+		var layer = new LayerFilter();
+		layer.__alphaImage = new hx.display.Image(FilterBitmap.resizeToStage(null));
+		layer.__eraseImage = new hx.display.Image(FilterBitmap.resizeToStage(null));
+		var filters:Array<RenderFilter> = [add, screen, blur, bloom, layer];
+		var targets = [add.displayImage.data, screen.displayImage.data, blur.bitmapData, blur.blurImage.data, bloom.__thresholdImage.data,
+			bloom.__bloomImage.data, layer.__alphaImage.data, layer.__eraseImage.data];
+		var initial = targets.map(target -> target.data);
+		for (filter in filters)
+			filter.updateStageSize();
+		for (index => target in targets)
+			check(target.data == initial[index], "舞台尺寸不变时不重新分配位图");
+
+		var gpuDisposals = 0;
+		var root:openfl.display.BitmapData = initial[0].getTexture();
+		@:privateAccess root.__texture = cast {dispose: () -> gpuDisposals++};
+		engine.____stageWidth = 80;
+		for (filter in filters)
+			filter.updateStageSize();
+		for (index => target in targets)
+			check(target.width == 80 && initial[index].getWidth() == 0, "舞台尺寸变化应释放旧目标并替换");
+		check(gpuDisposals == 1, "应显式销毁独占的硬件纹理");
+		for (filter in filters) {
+			filter.dispose();
+			filter.dispose();
+		}
+		for (target in targets)
+			check(target.data == null, "所有自有位图都应在销毁时清空");
+	}
+
+	static function checkPool():Void {
+		var cached = new RecordedBitmap(64, 48);
+		var temporary = new RecordedBitmap(64, 48);
+		StageBitmapData.__pool = [cached, temporary];
+		StageBitmapData.__cacheSize = 1;
+		var filter = new StageBitmapRenderFilter();
+		filter.bitmapData.clear();
+		check(filter.bitmapData.data == cached, "池滤镜从池中借用纹理");
+		filter.dispose();
+		check(cached.disposals == 0, "滤镜销毁不得释放池纹理");
+		StageBitmapData.update(7);
+		check(temporary.disposals == 0, "不重绘时保留池目标");
+		StageBitmapData.resetPool();
+		StageBitmapData.update(7);
+		check(temporary.disposals == 1 && cached.disposals == 0 && StageBitmapData.counts == 1, "空闲回收保留预缓存容量");
+		StageBitmapData.disposeAll(true);
+		check(cached.disposals == 1 && StageBitmapData.counts == 0, "强制清理释放预缓存以及所有池槽位");
+	}
+
+	static function main():Void {
+		// 生命周期检查不提交 GPU 绘制；只提供着色器构造时读取的纹理单元上限。
+		@:privateAccess lime.graphics.opengl.GL.context = cast {getParameter: (_:Int) -> 16};
+		var engine = new Engine();
+		engine.____stageWidth = 64;
+		engine.____stageHeight = 48;
+		Hxmaker.__engine = engine;
+		checkAttachments();
+		checkLocalFilters();
+		checkStageFilters(engine);
+		checkPool();
+		trace("滤镜生命周期回归检查完成");
+	}
+}
+
+private class CountingFilter extends RenderFilter {
+	public var disposals(default, null) = 0;
+
+	override public function dispose():Void {
+		disposals++;
+		super.dispose();
+	}
+}
+
+private class FixedBounds extends DisplayObject {
+	public var bounds = new Rectangle(0, 0, 20, 10);
+
+	override public function getBounds(targetCoordinateSpace:DisplayObject = null):Rectangle {
+		return bounds;
+	}
+}
+
+private class RecordedBitmap extends OpenFlBitmapData {
+	public var disposals(default, null) = 0;
+	public var events(default, null):Array<String> = [];
+
+	public function new(width:Int, height:Int) {
+		super(new openfl.display.BitmapData(width, height, true, 0));
+	}
+
+	override public function clear(?rect:Rectangle):Void {
+		events.push("clear");
+	}
+
+	override public function draw(source:DisplayObject, matrix:Matrix, ?blendMode:BlendMode, updateTransform:Bool = true):Void {
+		events.push("draw");
+	}
+
+	override public function dispose():Void {
+		disposals++;
+		super.dispose();
+	}
+}

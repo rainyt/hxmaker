@@ -73,7 +73,7 @@ class DisplayObject extends EventDispatcher {
 	@:noCompletion private var __blendFilter:RenderFilter;
 
 	/**
-	 * 渲染滤镜列表，可以为渲染对象添加多个渲染滤镜
+	 * 滤镜由挂载它的显示对象独占，移除时销毁；请通过整表赋值修改，不要原地修改数组。
 	 */
 	public var filters(get, set):Array<RenderFilter>;
 
@@ -85,7 +85,15 @@ class DisplayObject extends EventDispatcher {
 
 	private function set_filters(value:Array<RenderFilter>):Array<RenderFilter> {
 		if (__filters != value) {
+			var previous = __filters;
 			__filters = value;
+			if (previous != null) {
+				for (index => filter in previous) {
+					if (filter != null && filter != __blendFilter && previous.indexOf(filter) == index
+						&& (value == null || value.indexOf(filter) == -1))
+						filter.dispose();
+				}
+			}
 			this.setDirty();
 		}
 		return value;
@@ -244,7 +252,10 @@ class DisplayObject extends EventDispatcher {
 
 	private function set_blendFilter(value:RenderFilter):RenderFilter {
 		if (__blendFilter != value) {
+			var previous = __blendFilter;
 			__blendFilter = value;
+			if (previous != null && (__filters == null || __filters.indexOf(previous) == -1))
+				previous.dispose();
 			this.setDirty();
 		}
 		return value;
@@ -937,6 +948,8 @@ class DisplayObject extends EventDispatcher {
 	 */
 	public function dispose():Void {
 		isDisposed = true;
+		filters = null;
+		blendFilter = null;
 		contextMenu = null;
 		removeEventListeners();
 		// 清掉指向自己的全局焦点/悬停引用，否则整棵父级树无法回收

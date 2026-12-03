@@ -531,8 +531,12 @@ class UIManager {
 				obj.verticalAlign = xml.get("vAlign");
 			}
 			if (xml.exists("stroke")) {
-				// var color = xml.get("strokeColor");
-				obj.stroke(0x0, Std.parseInt(xml.get("stroke")));
+				var strokeColor = xml.get("strokeColor")?.trim();
+				if (strokeColor != null && strokeColor.startsWith("#"))
+					strokeColor = "0x" + strokeColor.substr(1);
+				// 校验完整的 RGB 值，避免 parseInt 把带有非法后缀的值截断成颜色。
+				var rgb = strokeColor != null && ~/^(0[xX][0-9a-fA-F]{1,6}|[0-9]{1,8})$/.match(strokeColor) ? Std.parseInt(strokeColor) : null;
+				obj.stroke(rgb != null && rgb <= 0xffffff ? rgb : 0x0, Std.parseInt(xml.get("stroke")));
 			}
 		});
 		addAttributesParse(InputLabel, function(obj:InputLabel, xml:Xml, assets:Assets) {

@@ -3,6 +3,7 @@ package;
 import hx.core.Engine;
 import hx.core.Hxmaker;
 import hx.core.OpenFlBitmapData;
+import hx.core.Render;
 import hx.display.BitmapData;
 import hx.display.BlendMode;
 import hx.display.DisplayObject;
@@ -14,6 +15,8 @@ import hx.geom.Rectangle;
 
 @:access(hx.core.Engine)
 @:access(hx.core.Hxmaker)
+@:access(hx.core.Render)
+@:access(hx.display.DisplayObject)
 @:access(hx.display.Label)
 @:access(hx.filters.BloomFilter)
 @:access(hx.filters.GeryFilter)
@@ -117,6 +120,60 @@ class FilterLifecycleCheck {
 		check(grayInput.disposals == 1 && grayOutput.disposals == 1, "灰度两张自有位图应各释放一次");
 	}
 
+	static function checkLabelStrokeScale(engine:Engine):Void {
+		var renderer = new Render();
+		engine.renderer = renderer;
+		// 模拟 OpenFL 已经包含 DPI 的舞台变换，无需创建真实窗口。
+		var target = Type.createEmptyInstance(openfl.display.Stage);
+		@:privateAccess renderer.stage.stage = target;
+		var displayMatrix = new openfl.geom.Matrix(2, 0, 0, 2);
+		@:privateAccess target.__displayMatrix = displayMatrix;
+		check(renderer.updateLabelFilterScale() && renderer.__labelFilterScale == 2, "窗口倍率应由实际舞台矩阵提供");
+		check(!renderer.updateLabelFilterScale(), "倍率不变不应要求主舞台重绘");
+
+		var display = new FixedBounds();
+		display.bounds.setTo(3, 4, 20.5, 10.25);
+		var world = new Matrix(0, 2, -3, 0, 40, 50);
+		display.__worldTransform.copyFrom(world);
+		display.__worldAlpha = 0.5;
+		var filter = new LabelStrokeFilter(1, 0);
+		var input = new RecordedBitmap(47, 27);
+		var output = new RecordedBitmap(47, 27);
+		filter.source.data = BitmapData.formData(input);
+		filter.output.data = BitmapData.formData(output);
+		filter.update(display, 0);
+		check(filter.cacheScale == 2 && input.drawMatrix.a == 2 && input.drawMatrix.d == 2, "2× 应从字形源重新绘制而不是拉伸滤镜结果");
+		check(input.drawMatrix.tx == -3 && input.drawMatrix.ty == -5, "2× 绘制矩阵的平移应与纹素留白一致");
+		check(LabelStrokeFilter.shader.data.strokeRadius.value[0] == 2, "1 逻辑像素的描边在 2× 下应为 2 个纹素");
+		var result = filter.output.__worldTransform;
+		check(result.a == 0 && result.b == 1 && result.c == -1.5 && result.d == 0, "输出应以逆倍率贴回并保留原旋转、缩放");
+		check(result.tx == 32.5 && result.ty == 53 && filter.output.__worldAlpha == 0.5, "输出偏移应跟随世界变换，并保留透明度");
+		filter.update(display, 0);
+		check(output.events.join(",") == "clear,draw", "2× 静态文字仍应复用输出");
+
+		displayMatrix.a = displayMatrix.d = 1.5;
+		check(renderer.updateLabelFilterScale(), "分数倍率变化应该触发重绘");
+		var fractionalInput = new RecordedBitmap(37, 22);
+		var fractionalOutput = new RecordedBitmap(37, 22);
+		filter.source.data.dispose();
+		filter.output.data.dispose();
+		filter.source.data = BitmapData.formData(fractionalInput);
+		filter.output.data = BitmapData.formData(fractionalOutput);
+		filter.update(display, 0);
+		check(fractionalInput.drawMatrix.a == 1.5 && LabelStrokeFilter.shader.data.strokeRadius.value[0] == 1.5,
+			"即使对象未置脏，倍率变化也应重建缓存并保留分数描边半径");
+		filter.dispose();
+
+		renderer.stage.scaleX = renderer.stage.scaleY = 2;
+		check(renderer.updateLabelFilterScale() && renderer.__labelFilterScale == 3, "直接输出应计入设计分辨率适配");
+		renderer.cacheAsBitmap = true;
+		check(renderer.updateLabelFilterScale() && renderer.__labelFilterScale == 2, "高清整屏缓存应按实际 2× 目标绘制");
+		renderer.highDpi = false;
+		check(renderer.updateLabelFilterScale() && renderer.__labelFilterScale == 1, "普通整屏缓存不需要超采样");
+		renderer.cacheAsBitmap = false;
+		engine.renderer = null;
+	}
+
 	static function checkStageFilters(engine:Engine):Void {
 		var add = new AddFilter();
 		var screen = new ScreenFilter();
@@ -179,6 +236,7 @@ class FilterLifecycleCheck {
 		Hxmaker.__engine = engine;
 		checkAttachments();
 		checkLocalFilters();
+		checkLabelStrokeScale(engine);
 		checkStageFilters(engine);
 		checkPool();
 		trace("滤镜生命周期回归检查完成");
@@ -205,6 +263,7 @@ private class FixedBounds extends DisplayObject {
 private class RecordedBitmap extends OpenFlBitmapData {
 	public var disposals(default, null) = 0;
 	public var events(default, null):Array<String> = [];
+	public var drawMatrix(default, null):Matrix;
 
 	public function new(width:Int, height:Int) {
 		super(new openfl.display.BitmapData(width, height, true, 0));
@@ -215,6 +274,7 @@ private class RecordedBitmap extends OpenFlBitmapData {
 	}
 
 	override public function draw(source:DisplayObject, matrix:Matrix, ?blendMode:BlendMode, updateTransform:Bool = true):Void {
+		drawMatrix = matrix.clone();
 		events.push("draw");
 	}
 

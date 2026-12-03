@@ -67,6 +67,25 @@ class FilterLifecycleCheck {
 		check(label.__filter == null && replacementBitmap.getWidth() == 0, "清除列表时应同时释放描边并断开 Label 引用");
 	}
 
+	static function checkXmlStrokeColor():Void {
+		var manager = hx.ui.UIManager.getInstance();
+		var label = new Label();
+		var xml = Xml.parse('<Label stroke="3"/>').firstElement();
+		manager.applyAttributes(label, xml, null);
+		check(label.__filter.color == 0 && label.__filter.radius == 3, "未设置描边颜色时沿用黑色与 XML 描边宽度");
+		for (value in ["0x123abc", "1194684", " #123ABC "]) {
+			xml.set("strokeColor", value);
+			manager.applyAttributes(label, xml, null);
+			check(label.__filter.color == 0x123abc, "应解析 XML 描边颜色：" + value);
+		}
+		for (value in ["", "invalid", "0x123abcX", "16777216"]) {
+			xml.set("strokeColor", value);
+			manager.applyAttributes(label, xml, null);
+			check(label.__filter.color == 0, "无效描边颜色应回退到黑色：" + value);
+		}
+		label.dispose();
+	}
+
 	static function checkLocalFilters():Void {
 		var display = new FixedBounds();
 		var stroke = new StrokeFilter(1);
@@ -235,6 +254,7 @@ class FilterLifecycleCheck {
 		engine.____stageHeight = 48;
 		Hxmaker.__engine = engine;
 		checkAttachments();
+		checkXmlStrokeColor();
 		checkLocalFilters();
 		checkLabelStrokeScale(engine);
 		checkStageFilters(engine);

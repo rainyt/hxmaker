@@ -678,7 +678,8 @@ class UIManager {
 			var id = xml.getStringId("src");
 			var spine = new Spine(UIManager.getSkeletonData(id));
 			if (xml.exists("renderFps")) {
-				spine.renderFps = Std.parseInt(xml.get("renderFps"));
+				var fps = Std.parseInt(xml.get("renderFps"));
+				if (fps != null && fps > 0) spine.renderFps = fps;
 			}
 			return spine;
 		});
@@ -710,9 +711,26 @@ class UIManager {
 		});
 		#if (spine_haxe || spine_hx)
 		addAttributesParse(Spine, function(obj:Spine, xml:Xml, assets:Assets) {
-			if (xml.exists("action")) {
-				var id = xml.getStringId("action");
-				obj.play(id);
+			var data = obj.skeleton.data;
+			var skin = xml.get("skin");
+			if (skin != null && skin != "" && data.findSkin(skin) != null) obj.setSkinByName(skin);
+
+			var action = xml.get("action");
+			if (action == null || action == "") return;
+			// 优先使用完整动画名，找不到时兼容旧布局的目录或扩展名写法。
+			if (data.findAnimation(action) == null) {
+				var legacyAction = xml.getStringId("action");
+				if (legacyAction == "" || legacyAction == action || data.findAnimation(legacyAction) == null) return;
+				action = legacyAction;
+			}
+			var loop = xml.get("loop");
+			var track = obj.play(action, 0, loop != "false");
+			if (track == null) return;
+			// 同一个动画可能复用已有轨道，显式配置时也要更新循环设置。
+			if (loop != null) track.loop = loop != "false";
+			if (xml.exists("timeScale")) {
+				var speed = Std.parseFloat(xml.get("timeScale"));
+				if (Math.isFinite(speed) && speed > 0) track.timeScale = speed;
 			}
 		});
 		#end

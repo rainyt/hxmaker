@@ -104,7 +104,8 @@ class Particle extends Box {
 		while (__time < value) {
 			if (!_isPlay || childs == null)
 				break;
-			this.onUpdate(step);
+			// 最后一步只推进剩余时间，避免发射器回拨后与子粒子时钟错位。
+			this.onUpdate(Math.min(step, value - __time));
 		}
 		__time = value;
 		return value;

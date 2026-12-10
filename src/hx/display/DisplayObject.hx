@@ -1037,8 +1037,12 @@ class DisplayObject extends EventDispatcher {
 		if (stage != null && stage.__dirty)
 			stage.__updateTransform(null);
 		var p = point.clone();
-		p.x = __worldTransform.__transformX(p.x, p.y);
-		p.y = __worldTransform.__transformY(p.x, p.y);
+		// 必须先保存原始坐标：矩阵的 Y 分量依赖原始 x、y，
+		// 若直接用已覆写的 p.x 参与 p.y 的计算，节点存在旋转/斜切（b != 0）时会算错。
+		var ox = p.x;
+		var oy = p.y;
+		p.x = __worldTransform.__transformX(ox, oy);
+		p.y = __worldTransform.__transformY(ox, oy);
 		return p;
 	}
 
@@ -1051,8 +1055,11 @@ class DisplayObject extends EventDispatcher {
 		if (stage != null && stage.__dirty)
 			stage.__updateTransform(null);
 		var p = point.clone();
-		p.x = __worldTransform.__transformInverseX(p.x, p.y);
-		p.y = __worldTransform.__transformInverseY(p.x, p.y);
+		// 同上：逆矩阵的 Y 分量同样依赖原始 x、y，必须先保存原始坐标再计算两个分量。
+		var ox = p.x;
+		var oy = p.y;
+		p.x = __worldTransform.__transformInverseX(ox, oy);
+		p.y = __worldTransform.__transformInverseY(ox, oy);
 		return p;
 	}
 

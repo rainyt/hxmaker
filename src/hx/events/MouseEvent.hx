@@ -28,6 +28,16 @@ class MouseEvent extends Event {
 	public inline static var RIGHT_MOUSE_UP:String = "rightMouseUp";
 
 	/**
+	 * 中键按下事件
+	 */
+	public inline static var MIDDLE_MOUSE_DOWN:String = "middleMouseDown";
+
+	/**
+	 * 中键抬起事件
+	 */
+	public inline static var MIDDLE_MOUSE_UP:String = "middleMouseUp";
+
+	/**
 	 * 鼠标双击事件
 	 */
 	public inline static var DOUBLE_CLICK:String = "doubleClick";

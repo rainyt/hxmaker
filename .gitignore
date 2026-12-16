@@ -4,3 +4,4 @@ api_docs
 bin
 .marscode/deviceInfo.json
 /.zcode
+.vscode/settings.json

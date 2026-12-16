@@ -94,3 +94,7 @@ haxe tools/tools.hxml
 
 ## 框架限制
 1. 你可以修改hxmaker-openfl库，但是不能去修改 openfl 或者 lime 库；
+
+## XML 界面布局
+
+新建、修改或审查 hxmaker 界面 XML 时，先读 [XML 布局编写规范](doc/ui-system.md)，确认实际构建入口和父容器布局。标签与属性以项目扩展及 `src/hx/ui/UIAssets.hx`、`src/hx/ui/UIManager.hx` 的解析逻辑为准。保留已有 Haxe 绑定，交付前按文末清单自查。

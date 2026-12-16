@@ -22,7 +22,8 @@ private class BoundTrack {
 	public function new(track:TimelineTrack, display:DisplayObject) {
 		target = display;
 		_keys = [for (key in track.keys) {
-			frame: key.frame, value: key.value, hold: key.tween == "hold", ease: TimelineEasing.resolve(key.ease)
+			frame: key.frame, value: key.value, hold: key.tween != "linear",
+			ease: key.tween == "linear" ? TimelineEasing.resolve(key.ease) : null
 		}];
 		affectsLayout = false;
 		switch track.property {
@@ -139,6 +140,8 @@ class TimelineAnimate {
 		_owner = owner;
 		currentFrame = direction == "reverse" ? endFrame : 0;
 		for (track in data.tracks) {
+			// 空轨道不绑定目标，播放头仍按时间轴长度推进。
+			if (track.keys.length == 0) continue;
 			var target:Dynamic = track.target == "this" ? owner : (ids == null ? null : ids.get(track.target));
 			if (!(target is DisplayObject) || cast(target, DisplayObject).isDisposed)
 				throw '找不到有效目标 ${track.target}.${track.property}';
@@ -198,7 +201,7 @@ class TimelineAnimate {
 
 	/** 只应用姿态，预览不会改变播放进度或触发完成回调。 */
 	public function sample(frame:Float):Void {
-		if (isDisposed) return;
+		if (_tracks.length == 0) return;
 		frame = clamp(frame);
 		for (track in _tracks) {
 			if (track.target.isDisposed) {

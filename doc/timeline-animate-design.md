@@ -11,15 +11,15 @@
     <timeline id="intro" version="1" fps="30" endFrame="45"
               auto="true" playTimes="2" direction="forward" yoyo="false">
         <track target="titleLabel" property="x">
-            <key frame="0" value="-80" ease="Quad.easeOut"/>
+            <key frame="0" value="-80" tween="linear" ease="Quad.easeOut"/>
             <key frame="15" value="20" tween="hold"/>
-            <key frame="30" value="20" ease="Quad.easeIn"/>
+            <key frame="30" value="20" tween="linear" ease="Quad.easeIn"/>
             <key frame="45" value="360"/>
         </track>
         <track target="titleLabel" property="alpha">
-            <key frame="0" value="0"/>
+            <key frame="0" value="0" tween="linear"/>
             <key frame="10" value="1"/>
-            <key frame="35" value="1"/>
+            <key frame="35" value="1" tween="linear"/>
             <key frame="45" value="0"/>
         </track>
     </timeline>
@@ -35,12 +35,18 @@
 | `auto`、`playTimes` | 默认 false 和 1。0 表示无限循环，正整数为总轮数，拒绝负数和小数 |
 | `direction`、`yoyo` | 默认 forward 和 false。reverse 从末帧开始。往返开启时去程和返程合计一轮，转折点不额外停一帧 |
 | `target`、`property` | 目标为同一绑定范围内的显示对象 id 或时间轴所在容器 this。每个目标的每个属性只允许一条轨道 |
-| `frame`、`value` | 帧号为 0 到 endFrame 的整数，值为有限数。轨道内至少一个键，帧号严格递增。首键之前保持首值，末键之后保持末值 |
-| `tween`、`ease` | 写在区间起始键上。默认 tween 为 linear，按归一化进度插值，ease 默认 Linear.easeNone。hold 保持到下一键时刻再切换。缓动名称由引擎与编辑器共用白名单 |
+| `frame`、`value` | 帧号为 0 到 endFrame 的整数，值为有限数。空轨道跳过绑定，非空轨道的帧号严格递增。首键之前保持首值，末键之后保持末值 |
+| `tween`、`ease` | 写在区间起始键上。省略 tween 或填写 `hold` 时保持当前值，到下一键时直接切换。仅 `tween="linear"` 开启补间，可叠加 ease，默认 Linear.easeNone。单写 ease 不开启补间。缓动名称由引擎与编辑器共用白名单 |
 
 首批支持编辑器现有的 `x y width height scaleX scaleY rotation alpha left right top bottom centerX centerY`。沿用引擎属性单位。锚点需匹配父布局且已有对应约束。避免对受布局控制的坐标或尺寸做动画，例如左右拉伸时改 left/right 或给内部对象做动画。不同动画不会互相停止，避免同时写入同一属性。
 
 [缓动白名单](../src/hx/timeline/TimelineEasing.hx) 支持 `Linear.easeNone`，以及 Quad、Cubic、Quart、Quint、Expo、Back、Bounce、Elastic、Sine 的 easeIn、easeOut、easeInOut。
+
+## 空时间轴和旧数据
+
+允许没有 track 的时间轴和没有 key 的轨道。仍需提供有效的 id、版本和正整数 endFrame。播放头、循环次数和完成回调照常运行，空轨道不查找目标、不写属性。无限循环的空时间轴也会持续计时，直到停止或释放。
+
+此前依赖默认插值的时间轴，需要给每个待过渡区间的起始键补上 `tween="linear"`。旧版 UIAnimate 不受影响。
 
 ## 构建和绑定
 
@@ -56,7 +62,7 @@ var data:TimelineData = {
     id: "pulse", fps: 30, endFrame: 15, yoyo: true, playTimes: 2,
     tracks: [{
         target: "this", property: "alpha",
-        keys: [{frame: 0, value: 1.0}, {frame: 15, value: 0.3}]
+        keys: [{frame: 0, value: 1.0, tween: "linear"}, {frame: 15, value: 0.3}]
     }]
 };
 var pulse:TimelineAnimate = new TimelineAnimate(data, host);

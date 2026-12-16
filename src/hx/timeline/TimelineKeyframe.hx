@@ -4,6 +4,7 @@ package hx.timeline;
 typedef TimelineKeyframe = {
 	var frame:Int;
 	var value:Float;
+	/** 默认保持当前值，填写 linear 才向下一键补间。 */
 	@:optional var tween:String;
 	@:optional var ease:String;
 }

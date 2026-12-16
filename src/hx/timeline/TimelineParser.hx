@@ -57,12 +57,12 @@ class TimelineParser {
 		if (data.endFrame <= 0 || (data.fps != null && (data.fps < 1 || data.fps > 120))
 			|| (data.playTimes != null && data.playTimes < 0)) throw "时间轴长度、帧率或播放次数无效";
 		if (data.direction != null && data.direction != "forward" && data.direction != "reverse") throw "播放方向无效";
-		if (data.tracks.length == 0) throw "时间轴缺少轨道";
 		var seen:Map<String, Bool> = [];
 		for (track in data.tracks) {
+			if (track.keys.length == 0) continue;
 			var name:String = track.target + "." + track.property;
-			if (track.target == null || track.target == "" || seen.exists(name) || track.keys.length == 0)
-				throw '轨道缺少目标、重复或没有关键帧 $name';
+			if (track.target == null || track.target == "" || seen.exists(name))
+				throw '轨道缺少目标或重复 $name';
 			seen.set(name, true);
 			switch track.property {
 				case "x", "y", "width", "height", "alpha", "scaleX", "scaleY", "rotation",

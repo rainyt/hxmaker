@@ -143,12 +143,25 @@ class MainMenuUI extends Box {
 </Box>
 ```
 
-- `viewBox` 写最小 x、最小 y、设计宽、设计高。宽高分别缩放，保持比例时请让目标尺寸和设计比例一致。固定数值宽高可省略 viewBox，此时设计原点为零。百分比布局建议明确 viewBox。
+- `viewBox` 写最小 x、最小 y、设计宽、设计高。使用绝对坐标并希望图形随容器缩放时，建议指定 `viewBox`。宽高分别缩放，保持比例时请让目标尺寸和设计比例一致。固定数值宽高可省略 `viewBox`，此时设计原点为零。
 - `Path d` 支持 M、L、H、V、Q、C、Z 及对应小写相对命令，支持重复参数。不是完整 SVG 解析器。
 - `Line` 用 x1、y1、x2、y2，`Polyline` 和 `Polygon` 用 points。`Rect` 和 `RoundRect` 用 x、y、width、height 和可选 radius。
+- `Polygon` 和 `Polyline` 的 points 可用 `w`、`h` 表示当前右边界和下边界，支持紧邻的正负数偏移。坐标之间用逗号或空白分隔。只要一层使用相对坐标，整个 Graphics 就按布局尺寸重算相对顶点，常量坐标和描边保持原尺寸。请给容器预留足够的最小宽高，避免顶点交叉。显式 scale 仍会缩放整个图形。
+- 使用相对坐标时可省略 `viewBox`，宽高可分别由固定值、百分比、锚点拉伸或代码赋值提供。宽高都大于零后才绘制。使用百分比时，父容器应能独立确定对应尺寸。
 - `Circle` 用 cx、cy、r，`Ellipse` 用 cx、cy、rx、ry，`Arc` 用 cx、cy、r、start、end，角度单位为度。
 - 颜色用 #RRGGBB 或 0xRRGGBB。子指令可设 fill、stroke、strokeWidth、alpha。外层用 fillColor 指定填色，fill 仍用于布局。无填色时默认以 currentColor 描边，默认线宽为 1。有填色时需显式声明描边。none 关闭填色或描边。
 - 复用时把带 viewBox 的 Graphics 单独保存为同目录 Close.xml，并用 `<xml:Close width="32" height="32" color="0xFF5555"/>` 引用。颜色覆盖仅影响 currentColor。独立构建矢量根节点时使用 `ui.build(host, true)`。运行时可将该对象转为 `hx.display.graphics.XmlGraphics` 设置 color，换色复用已有路径。
+
+下面的背景随父容器拉伸，右上角切口保持 11 像素。
+
+```xml
+<Box width="500" height="72">
+    <Graphics width="100%" height="100%" mouseEnabled="false">
+        <Polygon points="1,1 w-12,1 w-1,12 w-1,h-1 1,h-1"
+                 fill="0x171a20" stroke="0x303640" strokeWidth="1.5"/>
+    </Graphics>
+</Box>
+```
 
 ## AI 交付前自查
 

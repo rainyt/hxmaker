@@ -5,6 +5,7 @@ import hx.geom.Rectangle;
 
 private typedef VectorLayer = {
 	var path:GraphicsPath;
+	var rebuild:Null<Rectangle->GraphicsPath>;
 	var fill:String;
 	var stroke:String;
 	var width:Float;
@@ -14,6 +15,7 @@ private typedef VectorLayer = {
 /** XML 的绘制指令共享一个显示对象。缩放复用网格，换色复用路径。 */
 class XmlGraphics extends Graphics {
 	private var _viewport:Rectangle;
+	private var _relative:Bool = false;
 	private var _layers:Array<VectorLayer> = [];
 	private var _color:Int = 0xffffff;
 	public var color(get, set):Int;
@@ -32,15 +34,62 @@ class XmlGraphics extends Graphics {
 	}
 
 	override function set_width(value:Float):Float {
+		if (_relative) return updateSize(value, _viewport.height).width;
 		if (_viewport == null) return super.set_width(value);
 		scaleX = value / _viewport.width;
 		return value;
 	}
 
 	override function set_height(value:Float):Float {
+		if (_relative) return updateSize(_viewport.width, value).height;
 		if (_viewport == null) return super.set_height(value);
 		scaleY = value / _viewport.height;
 		return value;
+	}
+
+	private function updateSize(w:Float, h:Float):Rectangle {
+		if (!Math.isFinite(w) || !Math.isFinite(h)) return _viewport;
+		w = Math.max(0, w);
+		h = Math.max(0, h);
+		if (_viewport.width == w && _viewport.height == h) return _viewport;
+		_viewport.width = w;
+		_viewport.height = h;
+		if (w > 0 && h > 0) {
+			for (layer in _layers) if (layer.rebuild != null) layer.path = layer.rebuild(_viewport);
+		}
+		paint();
+		return _viewport;
+	}
+
+	/** 只在加载时解析坐标，布局时直接计算偏移。 */
+	private static function coordinate(token:String, origin:Float):Rectangle->Float {
+		var axis:String = token.charAt(0);
+		if (axis != "w" && axis != "h") {
+			var value:Float = GraphicsPathParser.number(token) - origin;
+			return rect -> value;
+		}
+		var suffix:String = token.substr(1);
+		if (suffix != "" && !~/^[+-]/.match(suffix)) throw "无效相对坐标：" + token;
+		var offset:Float = suffix == "" ? 0 : GraphicsPathParser.number(suffix);
+		return rect -> (axis == "w" ? rect.width : rect.height) + offset;
+	}
+
+	private static function relativePoints(shape:Xml, ox:Float, oy:Float):Rectangle->GraphicsPath {
+		var closed:Bool = shape.nodeName == "Polygon";
+		var tokens:Array<String> = ~/[\s,]+/g.split(StringTools.trim(shape.get("points")));
+		if (tokens.length % 2 != 0 || tokens.length < (closed ? 6 : 4)) throw "顶点对数量不正确";
+		var coords:Array<Rectangle->Float> = [for (i in 0...tokens.length) coordinate(tokens[i], i % 2 == 0 ? ox : oy)];
+		return function(rect:Rectangle):GraphicsPath {
+			var path:GraphicsPath = new GraphicsPath();
+			path.moveTo(coords[0](rect), coords[1](rect));
+			var i:Int = 2;
+			while (i < coords.length) {
+				path.lineTo(coords[i](rect), coords[i + 1](rect));
+				i += 2;
+			}
+			if (closed) path.closePath();
+			return path;
+		};
 	}
 
 	private static function num(node:Xml, key:String, fallback:Float = 0):Float {
@@ -56,6 +105,7 @@ class XmlGraphics extends Graphics {
 
 	private function paint():Void {
 		clear();
+		if (_relative && (_viewport.width == 0 || _viewport.height == 0)) return;
 		for (layer in _layers) {
 			if (layer.fill != "none") fillPath(layer.path, resolve(layer.fill), layer.alpha);
 			if (layer.stroke != "none" && layer.width > 0)
@@ -71,6 +121,7 @@ class XmlGraphics extends Graphics {
 		}
 		var ox:Float = 0, oy:Float = 0;
 		_viewport = null;
+		_relative = false;
 		if (node.exists("viewBox")) {
 			var box:Array<Float> = GraphicsPathParser.numbers(node.get("viewBox"));
 			if (box.length != 4 || box[2] <= 0 || box[3] <= 0) throw "viewBox 需要最小坐标和正宽高";
@@ -83,11 +134,20 @@ class XmlGraphics extends Graphics {
 		_color = node.exists("color") ? rgb(node.get("color")) : 0xffffff;
 		_layers = [];
 		if (node.exists("d")) addLayer(node, node, GraphicsPathParser.parse(node.get("d"), ox, oy));
-		for (shape in node.elements()) addLayer(node, shape, geometry(shape, ox, oy));
+		for (shape in node.elements()) {
+			if ((shape.nodeName == "Polygon" || shape.nodeName == "Polyline") && shape.exists("points") && ~/[wh]/.match(shape.get("points"))) {
+				// 通用属性和父布局会依次写入宽高，尺寸齐全后再生成相对路径。
+				if (_viewport == null) _viewport = new Rectangle();
+				_relative = true;
+				var rebuild:Rectangle->GraphicsPath = relativePoints(shape, ox, oy);
+				var path:GraphicsPath = _viewport.width > 0 && _viewport.height > 0 ? rebuild(_viewport) : null;
+				addLayer(node, shape, path, rebuild);
+			} else addLayer(node, shape, geometry(shape, ox, oy));
+		}
 		paint();
 	}
 
-	private function addLayer(root:Xml, shape:Xml, path:GraphicsPath):Void {
+	private function addLayer(root:Xml, shape:Xml, path:GraphicsPath, ?rebuild:Rectangle->GraphicsPath):Void {
 		// 根节点的 fill 保留给锚点布局。
 		var fill:String = shape.exists("fill") && shape != root ? shape.get("fill")
 			: root.exists("fillColor") ? root.get("fillColor") : "none";
@@ -96,7 +156,7 @@ class XmlGraphics extends Graphics {
 		var line:Float = num(shape, "strokeWidth", num(shape, "thickness", num(root, "strokeWidth", 1)));
 		var opacity:Float = shape == root ? 1 : num(shape, "alpha", 1);
 		if (line < 0 || opacity < 0 || opacity > 1) throw "矢量线宽或透明度超出范围";
-		_layers.push({path:path, fill:fill, stroke:stroke, width:line, alpha:opacity});
+		_layers.push({path:path, rebuild:rebuild, fill:fill, stroke:stroke, width:line, alpha:opacity});
 	}
 
 	private static function geometry(s:Xml, ox:Float, oy:Float):GraphicsPath {

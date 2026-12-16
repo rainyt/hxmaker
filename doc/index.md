@@ -44,6 +44,7 @@ Hxmaker 是一个使用 **Haxe** 语言编写的统一 2D 游戏引擎。它将�
 - [ASTC 纹理](astc.md) — 构建期编码、清单替换与运行时加载
 - [场景管理](scene-management.md) — 场景的创建、切换与生命周期
 - [UI 系统与 XML 布局编写规范](ui-system.md) — AI 生成模板、属性速查、资源与绑定、自查清单
+- [TimelineAnimate 关键帧动画](timeline-animate-design.md) — XML 轨道、关键帧、播放控制与 Haxe 绑定
 - [流程系统](procedure.md) — 与渲染解耦的游戏流程管理
 
 ### 进阶

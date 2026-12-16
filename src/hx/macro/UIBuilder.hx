@@ -131,10 +131,11 @@ class UIBuilder {
 		var array:Array<Field> = [];
 		for (item in xml.elements()) {
 			if (item.exists("id")) {
-				if (item.nodeName == "animate" || item.nodeName == "animate-group") {
+				var timeline:Bool = item.nodeName == "timeline";
+				if (timeline || item.nodeName == "animate" || item.nodeName == "animate-group") {
 					var typePath = ComplexType.TPath({
-						name: "UIAnimate",
-						pack: ["hx", "ui"]
+						name: timeline ? "TimelineAnimate" : "UIAnimate",
+						pack: ["hx", timeline ? "timeline" : "ui"]
 					});
 					array.push({
 						name: item.get("id"),
@@ -210,6 +211,7 @@ class UIBuilder {
 					pos: Context.currentPos()
 				});
 			}
+			if (item.nodeName == "timeline") continue;
 			var fileds = parseXmlFields(item);
 			if (fileds.length > 0) {
 				array = array.concat(fileds);

@@ -114,6 +114,10 @@ class MainMenuUI extends Box {
 
 ## 动画
 
+新建多轨关键帧、跳帧、循环或往返动画时，使用 [TimelineAnimate 关键帧动画](timeline-animate-design.md) 的 `<timeline version="1">` 协议。它允许前向引用，默认关闭自动播放。编辑器尚未接入。修改旧布局时保留已有动画类型。
+
+### 旧版 UIAnimate
+
 把以下片段放在模板的 `menuTitle` 之后、根结束标签之前。目标在构建时立即查找，`target="this"` 指当前父容器。
 
 ```xml

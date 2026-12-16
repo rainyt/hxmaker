@@ -7,6 +7,7 @@ class Timer {
 	private static var __instances:Map<String, Timer> = [];
 
 	public static function run(dt:Float):Void {
+		hx.timeline.TimelineManager.update(dt);
 		for (timer in __instances) {
 			timer.update(dt);
 		}

@@ -1,6 +1,7 @@
 package hx.ui;
 
 import hx.utils.Log;
+import hx.timeline.TimelineAnimate;
 import hx.utils.DisplayTools;
 import hx.macro.MacroTools;
 import hx.macro.UIMoudle;
@@ -12,7 +13,17 @@ import hx.display.DisplayObjectContainer;
 
 using haxe.io.Path;
 
+private typedef PendingTimeline = {
+	var xml:Xml;
+	var owner:DisplayObjectContainer;
+	var ids:Map<String, Dynamic>;
+}
+
 class UIAssets extends Assets {
+	private var _buildDepth:Int = 0;
+	private var _pendingTimelines:Array<PendingTimeline>;
+
+
 	/**
 	 * 字符串缓存
 	 */
@@ -76,6 +87,7 @@ class UIAssets extends Assets {
 
 	private function parseXml(xml:Xml):Void {
 		for (item in xml.elements()) {
+			if (item.nodeName == "timeline") continue;
 			// 判断是否需要加载资源
 			if (item.nodeName.indexOf("xml:") == 0) {
 				// 需要加载xml配置
@@ -211,6 +223,16 @@ class UIAssets extends Assets {
 		if (item.get("load") == "true")
 			return null;
 
+		if (item.nodeName == "timeline") {
+			if (_buildDepth == 0) {
+				bindTimeline(item, parent, ids);
+			} else {
+				if (_pendingTimelines == null) _pendingTimelines = [];
+				_pendingTimelines.push({xml: item, owner: parent, ids: ids});
+			}
+			return null;
+		}
+
 		if (item.nodeName == "animate" || item.nodeName == "animate-group") {
 			var animate = buildAnimate(item, parent, ids);
 			return null;
@@ -318,8 +340,32 @@ class UIAssets extends Assets {
 	 * @param ids 映射表
 	 */
 	public function buildUi(xml:Xml, parent:DisplayObjectContainer, ids:Map<String, Dynamic>):Void {
-		for (item in xml.elements()) {
-			buildItem(item, parent, ids);
+		// 等整棵显示树登记完目标，再绑定时间轴，允许跨容器前向引用。
+		_buildDepth++;
+		try {
+			for (item in xml.elements()) {
+				buildItem(item, parent, ids);
+			}
+		} catch (error:Dynamic) {
+			if (--_buildDepth == 0) _pendingTimelines = null;
+			throw error;
+		}
+		if (--_buildDepth == 0 && _pendingTimelines != null) {
+			var pending:Array<PendingTimeline> = _pendingTimelines;
+			_pendingTimelines = null;
+			for (entry in pending) bindTimeline(entry.xml, entry.owner, entry.ids);
+		}
+	}
+
+	private function bindTimeline(xml:Xml, owner:DisplayObjectContainer, ids:Map<String, Dynamic>):Void {
+		var id:String = xml.get("id");
+		try {
+			if (id != null && ids != null && ids.exists(id))
+				throw "时间轴名称与已有绑定冲突";
+			var animation:TimelineAnimate = TimelineAnimate.fromXml(xml, owner, ids);
+			if (ids != null) ids.set(id, animation);
+		} catch (error:Dynamic) {
+			trace('布局 ${__path} 时间轴 $id 绑定失败：$error');
 		}
 	}
 }

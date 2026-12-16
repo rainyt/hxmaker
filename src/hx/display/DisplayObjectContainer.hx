@@ -1,6 +1,7 @@
 package hx.display;
 
 import hx.geom.Point;
+import hx.timeline.TimelineAnimate;
 import hx.events.Event;
 import hx.ui.UIManager;
 import hx.layout.ILayout;
@@ -13,6 +14,26 @@ import hx.geom.Rectangle;
 @:keep
 @:access(hx.display.DisplayObject)
 class DisplayObjectContainer extends DisplayObject {
+	// 仅在绑定时间轴时分配，宿主销毁时统一注销。
+	private var _timelines:Array<TimelineAnimate>;
+
+	private function attachTimeline(animation:TimelineAnimate):Void {
+		if (_timelines == null) _timelines = [];
+		_timelines.push(animation);
+	}
+
+	private function detachTimeline(animation:TimelineAnimate):Void {
+		_timelines.remove(animation);
+	}
+
+	/** 按名称查找直接绑定在此容器上的时间轴。 */
+	public function getTimeline(id:String):TimelineAnimate {
+		if (_timelines != null) {
+			for (animation in _timelines) if (animation.id == id) return animation;
+		}
+		return null;
+	}
+
 	/**
 	 * 该容器中的所有子对象
 	 */
@@ -391,6 +412,10 @@ class DisplayObjectContainer extends DisplayObject {
 	}
 
 	override public function dispose():Void {
+		if (_timelines != null) {
+			while (_timelines.length > 0) _timelines[_timelines.length - 1].dispose();
+			_timelines = null;
+		}
 		super.dispose();
 		for (child in this.__children) {
 			child.dispose();

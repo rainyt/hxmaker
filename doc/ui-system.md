@@ -128,6 +128,28 @@ class MainMenuUI extends Box {
 
 使用小写 `animate` 或 `animate-group`，组内放 `animate`。属性名作为子标签，起止值为数字。时长和延迟以秒计，可选 `ease="Quad.easeOut"`。`build` 在下一帧初始化动画，默认自动播放。设置 `auto="false"` 后可在初始化完成后通过绑定属性调用 `fadeIn.play(true)`。详见 [UIAnimate.hx](../src/hx/ui/UIAnimate.hx)。
 
+## XML 矢量绘图
+
+在容器内使用 `Graphics`。子指令按顺序绘制到同一个显示对象，只有外层可绑定 id、布局和事件。单条路径可以直接写在外层的 `d` 属性上。
+
+```xml
+<Box width="320" height="80">
+    <Graphics id="plate" width="100%" height="100%" viewBox="0 0 320 80">
+        <Polygon points="12,1 319,1 307,79 1,79" fill="#18212C" stroke="#D9B875" strokeWidth="2"/>
+        <Line x1="18" y1="8" x2="300" y2="8" color="#D9B875" thickness="1"/>
+    </Graphics>
+    <Graphics id="closeIcon" right="16" centerY="0" width="32" height="32"
+              viewBox="0 0 24 24" color="0xFFFFFF" strokeWidth="2.4" d="M6 6 L18 18 M18 6 L6 18"/>
+</Box>
+```
+
+- `viewBox` 写最小 x、最小 y、设计宽、设计高。宽高分别缩放，保持比例时请让目标尺寸和设计比例一致。固定数值宽高可省略 viewBox，此时设计原点为零。百分比布局建议明确 viewBox。
+- `Path d` 支持 M、L、H、V、Q、C、Z 及对应小写相对命令，支持重复参数。不是完整 SVG 解析器。
+- `Line` 用 x1、y1、x2、y2，`Polyline` 和 `Polygon` 用 points。`Rect` 和 `RoundRect` 用 x、y、width、height 和可选 radius。
+- `Circle` 用 cx、cy、r，`Ellipse` 用 cx、cy、rx、ry，`Arc` 用 cx、cy、r、start、end，角度单位为度。
+- 颜色用 #RRGGBB 或 0xRRGGBB。子指令可设 fill、stroke、strokeWidth、alpha。外层用 fillColor 指定填色，fill 仍用于布局。无填色时默认以 currentColor 描边，默认线宽为 1。有填色时需显式声明描边。none 关闭填色或描边。
+- 复用时把带 viewBox 的 Graphics 单独保存为同目录 Close.xml，并用 `<xml:Close width="32" height="32" color="0xFF5555"/>` 引用。颜色覆盖仅影响 currentColor。独立构建矢量根节点时使用 `ui.build(host, true)`。运行时可将该对象转为 `hx.display.graphics.XmlGraphics` 设置 color，换色复用已有路径。
+
 ## AI 交付前自查
 
 - [ ] XML 只有一个根，标签闭合，属性已转义。根与真实构建入口匹配，没有依赖未确认的 `View` 类型。

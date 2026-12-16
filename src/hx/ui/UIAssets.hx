@@ -158,6 +158,8 @@ class UIAssets extends Assets {
 		ids = ids == null ? new Map<String, Dynamic>() : ids;
 		if (createRoot) {
 			var display = buildItem(parentXml, parent, ids, false);
+			// 矢量模板是叶节点，实例属性必须落在图形本身。
+			if (display is hx.display.graphics.XmlGraphics) return display;
 			if (display is DisplayObjectContainer) {
 				parent = cast display;
 			} else {

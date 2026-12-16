@@ -211,7 +211,7 @@ class UIBuilder {
 					pos: Context.currentPos()
 				});
 			}
-			if (item.nodeName == "timeline") continue;
+			if (item.nodeName == "timeline" || item.nodeName == "Graphics" || item.nodeName == "hx.display.Graphics") continue;
 			var fileds = parseXmlFields(item);
 			if (fileds.length > 0) {
 				array = array.concat(fileds);

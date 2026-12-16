@@ -10,6 +10,8 @@ import hx.display.Particle;
 import hx.display.ImageLoader;
 import hx.display.InputLabel;
 import hx.display.Quad;
+import hx.display.Graphics;
+import hx.display.graphics.XmlGraphics;
 import hx.display.MovieClip;
 import hx.display.Spine;
 import hx.display.ListView;
@@ -751,6 +753,13 @@ class UIManager {
 			if (xml.exists("smoothing")) {
 				obj.smoothing = xml.get("smoothing") == "true";
 			}
+		});
+		addCreateInstance(Graphics, function(xml:Xml):Graphics {
+			if (xml.firstElement() != null || xml.exists("d") || xml.exists("viewBox")) return new XmlGraphics();
+			return new Graphics();
+		});
+		addAttributesParse(XmlGraphics, function(obj:XmlGraphics, xml:Xml, assets:Assets):Void {
+			obj.configure(xml);
 		});
 		addAttributesParse(Quad, function(obj:Quad, xml:Xml, assets:Assets) {
 			// color

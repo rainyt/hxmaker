@@ -1,6 +1,10 @@
 package hx.core;
 
 import hx.display.Stage;
+#if hxmaker_3d
+import hx.display3d.Camera3D;
+import hx.display3d.Scene3D;
+#end
 
 /**
  * 引擎核心入口类，负责初始化引擎和管理全局状态
@@ -30,6 +34,15 @@ class Hxmaker {
 	private static function get_engine():IEngine {
 		return __engine;
 	}
+
+	#if hxmaker_3d
+	/** 在二维舞台下方直接绘制主场景。传入 null 可立即解绑，场景由调用方持有。 */
+	public static function setScene3D(scene:Scene3D, camera:Camera3D = null):Void {
+		if (!(__engine is IEngine3D)) throw "当前引擎未初始化或未实现三维主场景接口";
+		var backend:IEngine3D = cast __engine;
+		backend.setScene3D(scene, camera);
+	}
+	#end
 
 	/**
 	 * 初始化引擎

@@ -1,0 +1,172 @@
+package hx.display3d;
+
+import hx.geom.Matrix3D;
+
+/** 右手坐标系的三维节点。旋转单位为度，依次绕 X、Y、Z 轴旋转。 */
+class Node3D {
+	public var parent(default, null):Node3D;
+	public var visible:Bool = true;
+	public var numChildren(get, never):Int;
+	public var worldVersion(default, null):Int = 0;
+
+	public var x(default, set):Float = 0;
+	public var y(default, set):Float = 0;
+	public var z(default, set):Float = 0;
+	public var rotationX(default, set):Float = 0;
+	public var rotationY(default, set):Float = 0;
+	public var rotationZ(default, set):Float = 0;
+	public var scaleX(default, set):Float = 1;
+	public var scaleY(default, set):Float = 1;
+	public var scaleZ(default, set):Float = 1;
+
+	private var _children:Array<Node3D> = [];
+	@:allow(hx.display3d.Scene3D) private var _isRoot:Bool = false;
+	private var _world:Matrix3D = new Matrix3D();
+	private var _dirty:Bool = true;
+	private var _parentVersion:Int = -1;
+
+	public function new() {}
+
+	private inline function get_numChildren():Int {
+		return _children.length;
+	}
+
+	public inline function getChildAt(index:Int):Node3D {
+		return _children[index];
+	}
+
+	public function addChild(child:Node3D):Node3D {
+		if (child == null) throw "三维子节点不能为空";
+		if (child._isRoot) throw "三维场景根节点不能作为子节点";
+		if (child.parent == this) return child;
+		var ancestor:Node3D = this;
+		while (ancestor != null) {
+			if (ancestor == child) throw "三维节点不能形成循环引用";
+			ancestor = ancestor.parent;
+		}
+		if (child.parent != null) child.parent.removeChild(child);
+		_children.push(child);
+		child.parent = this;
+		child._dirty = true;
+		return child;
+	}
+
+	public function removeChild(child:Node3D):Node3D {
+		if (child == null || child.parent != this) return null;
+		_children.remove(child);
+		child.parent = null;
+		child._dirty = true;
+		return child;
+	}
+
+	public function removeChildren():Void {
+		for (child in _children) {
+			child.parent = null;
+			child._dirty = true;
+		}
+		_children.resize(0);
+	}
+
+	public inline function setPosition(x:Float, y:Float, z:Float):Void {
+		this.x = x;
+		this.y = y;
+		this.z = z;
+	}
+
+	public inline function setScale(x:Float, y:Float, z:Float):Void {
+		scaleX = x;
+		scaleY = y;
+		scaleZ = z;
+	}
+
+	/** 将世界矩阵写入调用者的矩阵，可用于场景树之外的相机查询。 */
+	public function copyWorldTo(out:Matrix3D):Void {
+		updateAncestors();
+		out.copyRawDataFrom(_world.rawData);
+	}
+
+	private function updateAncestors():Void {
+		if (parent != null) parent.updateAncestors();
+		updateWorld();
+	}
+
+	/** 渲染遍历按父节点优先顺序调用，返回值仅供读取。 */
+	@:noCompletion public function updateWorld():Matrix3D {
+		var version:Int = parent == null ? -1 : parent.worldVersion;
+		if (!_dirty && version == _parentVersion) return _world;
+		var rad:Float = Math.PI / 180;
+		var cx:Float = Math.cos(rotationX * rad);
+		var sx:Float = Math.sin(rotationX * rad);
+		var cy:Float = Math.cos(rotationY * rad);
+		var sy:Float = Math.sin(rotationY * rad);
+		var cz:Float = Math.cos(rotationZ * rad);
+		var sz:Float = Math.sin(rotationZ * rad);
+		var m:Array<Float> = _world.rawData;
+		m[0] = cz * cy * scaleX;
+		m[1] = sz * cy * scaleX;
+		m[2] = -sy * scaleX;
+		m[3] = 0;
+		m[4] = (cz * sy * sx - sz * cx) * scaleY;
+		m[5] = (sz * sy * sx + cz * cx) * scaleY;
+		m[6] = cy * sx * scaleY;
+		m[7] = 0;
+		m[8] = (cz * sy * cx + sz * sx) * scaleZ;
+		m[9] = (sz * sy * cx - cz * sx) * scaleZ;
+		m[10] = cy * cx * scaleZ;
+		m[11] = 0;
+		m[12] = x;
+		m[13] = y;
+		m[14] = z;
+		m[15] = 1;
+		if (parent != null) _world.append(parent._world);
+		_parentVersion = version;
+		_dirty = false;
+		worldVersion++;
+		return _world;
+	}
+
+	private inline function set_x(value:Float):Float {
+		if (x != value) _dirty = true;
+		return x = value;
+	}
+
+	private inline function set_y(value:Float):Float {
+		if (y != value) _dirty = true;
+		return y = value;
+	}
+
+	private inline function set_z(value:Float):Float {
+		if (z != value) _dirty = true;
+		return z = value;
+	}
+
+	private inline function set_rotationX(value:Float):Float {
+		if (rotationX != value) _dirty = true;
+		return rotationX = value;
+	}
+
+	private inline function set_rotationY(value:Float):Float {
+		if (rotationY != value) _dirty = true;
+		return rotationY = value;
+	}
+
+	private inline function set_rotationZ(value:Float):Float {
+		if (rotationZ != value) _dirty = true;
+		return rotationZ = value;
+	}
+
+	private inline function set_scaleX(value:Float):Float {
+		if (scaleX != value) _dirty = true;
+		return scaleX = value;
+	}
+
+	private inline function set_scaleY(value:Float):Float {
+		if (scaleY != value) _dirty = true;
+		return scaleY = value;
+	}
+
+	private inline function set_scaleZ(value:Float):Float {
+		if (scaleZ != value) _dirty = true;
+		return scaleZ = value;
+	}
+}

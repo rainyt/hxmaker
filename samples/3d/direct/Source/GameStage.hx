@@ -32,6 +32,9 @@ class GameStage extends Stage {
 	private var _frontFirst:Bool = true;
 	private var _status:Label;
 	private var _title:Label;
+	private var _hint:Label;
+	private var _gallery:GeometryGallery;
+	private static inline var DEPTH_HINT:String = "青色方块在前，橙色方块在后。暂停后交换提交顺序，遮挡关系应保持不变。";
 	private var _swatches:Array<BitmapData> = [];
 	private var _controls:Box;
 	private var _overlay:Box;
@@ -62,7 +65,8 @@ class GameStage extends Stage {
 
 		_title = label("三维主场景直绘", 24, 18, 24, 0xf4f7fd);
 		addChild(_title);
-		addChild(label("青色方块在前，橙色方块在后。暂停后交换提交顺序，遮挡关系应保持不变。", 24, 56, 15, 0xacc1df));
+		_hint = label(DEPTH_HINT, 24, 56, 15, 0xacc1df);
+		addChild(_hint);
 
 		// 两张独立纹理连续提交，可观察三维绘制后的多纹理批次。
 		for (color in [0x44e6d4, 0xff9957]) {
@@ -91,18 +95,51 @@ class GameStage extends Stage {
 		_status = label("点击“读取统计”查看最近一次三维提交。", 0, 0, 14, 0xb5cde7);
 		_controls.addChild(_status);
 		button("暂停或继续", 0, toggleAnimation);
-		button("交换提交顺序", 136, swapOrder);
-		button("解绑或恢复", 272, toggleScene);
-		button("读取统计", 408, report);
-		button("切换标题描边", 544, toggleFilter);
+		button("交换提交顺序", 130, swapOrder);
+		button("解绑或恢复", 260, toggleScene);
+		button("读取统计", 390, report);
+		button("切换标题描边", 520, toggleFilter);
+		button("切换展示场景", 650, toggleGallery);
+		button("透视或正交", 780, toggleProjection);
+		addEventListener(MouseEvent.MOUSE_DOWN, pickMesh);
 		addEventListener(Event.RESIZE, placeOverlay);
 		placeOverlay(null);
 	}
 
 	private function animate(dt:Float):Void {
 		if (!_scene.autoRender) return;
+		if (_gallery != null && _gallery.visible) {
+			_gallery.animate(dt);
+			return;
+		}
 		_front.rotationY = (_front.rotationY + dt * 32) % 360;
 		_back.rotationY = (_back.rotationY - dt * 21) % 360;
+	}
+
+	private function toggleGallery():Void {
+		if (_gallery == null) {
+			_gallery = new GeometryGallery();
+			_gallery.visible = false;
+			_scene.addChild(_gallery);
+		}
+		_gallery.visible = !_gallery.visible;
+		_front.visible = _back.visible = _overlay.visible = !_gallery.visible;
+		_title.data = _gallery.visible ? "几何体与拾取" : "三维主场景直绘";
+		_hint.data = _gallery.visible ? "点击球体、方块或半透明平面。交换平面提交顺序，观察重叠区域的颜色。" : DEPTH_HINT;
+		_status.data = _gallery.visible ? _gallery.select(null) : "点击“读取统计”查看最近一次三维提交。";
+		_scene.requestRender();
+	}
+
+	private function toggleProjection():Void {
+		_camera.orthographicHeight = _camera.orthographicHeight == 0 ? 5.4 : 0;
+		_status.data = _camera.orthographicHeight == 0 ? "透视投影" : "正交投影";
+		_scene.requestRender();
+	}
+
+	private function pickMesh(event:MouseEvent):Void {
+		if (!_bound || _gallery == null || !_gallery.visible || event.stageY < 96 || event.stageY >= _controls.y) return;
+		_status.data = _gallery.select(_scene.pick(_camera, event.stageX, event.stageY, stageWidth, stageHeight));
+		_scene.requestRender();
 	}
 
 	private function toggleAnimation():Void {
@@ -111,6 +148,11 @@ class GameStage extends Stage {
 	}
 
 	private function swapOrder():Void {
+		if (_gallery != null && _gallery.visible) {
+			_status.data = _gallery.swapSheets();
+			_scene.requestRender();
+			return;
+		}
 		var first:Mesh3D = _frontFirst ? _front : _back;
 		_scene.removeChild(first);
 		_scene.addChild(first);
@@ -131,7 +173,8 @@ class GameStage extends Stage {
 
 	private function report():Void {
 		var stats:RenderStats3D = _scene.stats;
-		var summary:String = '累计提交 ${stats.frames} 帧    绘制 ${stats.drawCalls} 次    三角形 ${stats.triangles}    顶点缓冲 ${stats.vertexBuffers}    深度 ${stats.depthBits} 位';
+		var summary:String = '帧 ${stats.frames}    绘制 ${stats.drawCalls}    三角形 ${stats.triangles}    顶点缓冲 ${stats.vertexBuffers}    深度 ${stats.depthBits} 位';
+		summary += '    剔除 ${stats.culledMeshes}    透明 ${stats.transparentMeshes}';
 		#if debug
 		var engine:Engine = cast Hxmaker.engine;
 		summary += '    二维重建 ${engine.batchBuilds2D} 次';
@@ -169,6 +212,7 @@ class GameStage extends Stage {
 	}
 
 	override public function dispose():Void {
+		removeEventListener(MouseEvent.MOUSE_DOWN, pickMesh);
 		removeEventListener(Event.RESIZE, placeOverlay);
 		if (_bound) Hxmaker.setScene3D(null);
 		if (_scene != null) _scene.dispose();

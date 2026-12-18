@@ -10,6 +10,8 @@ import hx.assets.ModelAsset.ModelLayout3D;
 import hx.formats.gltf.GltfData.GltfNodeData;
 import hx.geom.Matrix3D;
 import hx.material3d.Material3D;
+import hx.render3d.SkinBatch3D;
+import hx.render3d.SkinBatch3D.SkinBatchLayout3D;
 
 /** 一个模型实例独立驱动姿态、挂点和蒙皮，几何与纹理由资产共享。 */
 class Model3D extends Node3D {
@@ -73,6 +75,20 @@ class Model3D extends Node3D {
 					// 蒙皮调色板已包含关节全局变换，避免再次乘以网格节点变换。
 					mesh.skinBinding = new SkinBinding3D(skin, mesh.geometry);
 					addChild(mesh);
+				}
+			}
+		}
+		if (_activeSkins.length > 0) {
+			var plans:Array<SkinBatchLayout3D> = asset._batchLayouts.get(sceneIndex);
+			if (plans == null) {
+				plans = SkinBatchLayout3D.build(meshes);
+				asset._batchLayouts.set(sceneIndex, plans);
+			}
+			for (plan in plans) {
+				var batch:SkinBatch3D = new SkinBatch3D(plan, meshes);
+				for (i in 0...batch.parts.length) {
+					batch.parts[i].skinBatch = batch;
+					batch.parts[i].batchIndex = i;
 				}
 			}
 		}
@@ -178,6 +194,7 @@ class Model3D extends Node3D {
 		_global.resize(0);
 		_activeSkins.resize(0);
 		_skins.clear();
+		for (mesh in meshes) mesh.skinBatch = null;
 		meshes.resize(0);
 		_data = null;
 		_rest = _pose = _source = _target = null;

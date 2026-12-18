@@ -10,6 +10,7 @@ import hx.formats.gltf.GltfData.GltfPrimitiveData;
 import hx.geometry3d.Geometry3D;
 import hx.material3d.Material3D;
 import hx.material3d.Texture3D;
+import hx.render3d.SkinBatch3D.SkinBatchLayout3D;
 
 /** 共享源资产。实例只持有自己的节点、材质参数、姿态和关节矩阵。 */
 @:allow(hx.display3d.Model3D)
@@ -18,6 +19,7 @@ class ModelAsset {
 	private var _geometry:Array<Array<Geometry3D>>;
 	private var _materials:Array<Material3D> = [];
 	private var _rest:AnimationPose3D;
+	private var _batchLayouts:Map<Int, Array<SkinBatchLayout3D>> = [];
 	public var warnings(get, never):Array<String>;
 
 	private function get_warnings():Array<String> {

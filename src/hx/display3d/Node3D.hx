@@ -32,6 +32,7 @@ class Node3D {
 	@:allow(hx.display3d.Scene3D) private var _isRoot:Bool = false;
 	@:allow(hx.display3d.Mesh3D) private var _world:Matrix3D = new Matrix3D();
 	private var _dirty:Bool = true;
+	@:allow(hx.render3d.SkinBatch3D) private var _identityOffset:Bool = true;
 	private var _parentVersion:Int = -1;
 
 	public function new() {}
@@ -103,6 +104,25 @@ class Node3D {
 	@:noCompletion public function updateWorld():Matrix3D {
 		var version:Int = parent == null ? -1 : parent.worldVersion;
 		if (!_dirty && version == _parentVersion) return _world;
+		if (_dirty) {
+			_identityOffset = x == 0 && y == 0 && z == 0 && rotationX == 0 && rotationY == 0 && rotationZ == 0
+				&& scaleX == 1 && scaleY == 1 && scaleZ == 1;
+		}
+		// 蒙皮部件通常没有局部偏移。直接复用父变换，避免每次父节点旋转都重新计算三角函数。
+		if (_identityOffset && _base == null && parent != null) {
+			_world.copyRawDataFrom(parent._world.rawData);
+		} else {
+			if (_identityOffset && _base != null) _world.copyRawDataFrom(_base.rawData);
+			else composeLocal();
+			if (parent != null) _world.append(parent._world);
+		}
+		_parentVersion = version;
+		_dirty = false;
+		worldVersion++;
+		return _world;
+	}
+
+	private function composeLocal():Void {
 		var rad:Float = Math.PI / 180;
 		var cx:Float = Math.cos(rotationX * rad);
 		var sx:Float = Math.sin(rotationX * rad);
@@ -128,11 +148,6 @@ class Node3D {
 		m[14] = z;
 		m[15] = 1;
 		if (_base != null) _world.append(_base);
-		if (parent != null) _world.append(parent._world);
-		_parentVersion = version;
-		_dirty = false;
-		worldVersion++;
-		return _world;
 	}
 
 	private inline function set_x(value:Float):Float {

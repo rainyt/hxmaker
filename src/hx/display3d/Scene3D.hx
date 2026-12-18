@@ -4,6 +4,7 @@ import hx.geom.Ray3D;
 import hx.render3d.PickResult3D;
 import hx.render3d.Raycaster3D;
 import hx.render3d.RenderStats3D;
+import hx.render3d.BatchMode3D;
 
 /** 独立于二维布局和 GPU 的三维世界。场景解绑后仍可重新使用。 */
 class Scene3D {
@@ -12,6 +13,13 @@ class Scene3D {
 	/** 关闭后，改变场景内容时调用 requestRender。二维重绘仍会重画主场景。 */
 	public var autoRender:Bool = true;
 	public var stats(default, null):RenderStats3D = new RenderStats3D();
+	/** 仅影响兼容的不透明蒙皮部件。切换后会请求重绘。 */
+	public var batchMode(default, set):BatchMode3D = MULTI_TEXTURE;
+
+	private function set_batchMode(value:BatchMode3D):BatchMode3D {
+		if (batchMode != value) requestRender();
+		return batchMode = value;
+	}
 
 	/** 每次引擎更新调用一次，时间单位为秒。 */
 	public var onUpdate:Float->Void;

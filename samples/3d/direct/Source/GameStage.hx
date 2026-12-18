@@ -44,6 +44,10 @@ class GameStage extends Stage {
 	private var _lastSkin:String;
 	private var _gallery:GeometryGallery;
 	private var _robots:RobotGallery;
+	private var _lighting:LightingPanel;
+	private var _lastShadow:Int = -1;
+	private var _lastMain:Int = -1;
+	private var _lastCached:Bool = false;
 	private var _captions:Array<Label> = [];
 	private var _mode:Int = 2;
 	private static inline var DEPTH_HINT:String = "青色方块在前，橙色方块在后。暂停后交换提交顺序，遮挡关系应保持不变。";
@@ -114,6 +118,12 @@ class GameStage extends Stage {
 		addChild(_overlay);
 
 		_controls = new Box();
+		var backdrop:Quad = new Quad(960, 98, 0x0b1424);
+		backdrop.x = -24;
+		backdrop.y = -10;
+		backdrop.alpha = 0.91;
+		backdrop.mouseEnabled = false;
+		_controls.addChild(backdrop);
 		addChild(_controls);
 		_status = label("点击“读取统计”查看最近一次三维提交。", 0, 0, 14, 0xb5cde7);
 		_controls.addChild(_status);
@@ -129,6 +139,10 @@ class GameStage extends Stage {
 			_scene.requestRender();
 		});
 		_scene.addChild(_robots);
+		_lighting = new LightingPanel(_scene, _camera);
+		_lighting.x = 24;
+		_lighting.y = 54;
+		addChild(_lighting);
 		#if (js && html5 && !wechat)
 		if (query.get("skin") == "cpu") _robots.toggleSkin();
 		#end
@@ -172,10 +186,14 @@ class GameStage extends Stage {
 		if (_mode == 2) {
 			var stats:RenderStats3D = _scene.stats;
 			// 数值变化时才刷新标签，保持静态界面的批次缓存。
-			if (_lastDraws != stats.drawCalls || _lastMeshes != stats.visibleMeshes) {
+			if (_lastDraws != stats.drawCalls || _lastMeshes != stats.visibleMeshes || _lastShadow != stats.shadowDrawCalls || _lastMain != stats.mainDrawCalls || _lastCached != stats.shadowCached) {
+				_lastCached = stats.shadowCached;
+				_lastShadow = stats.shadowDrawCalls;
+				_lastMain = stats.mainDrawCalls;
 				_lastDraws = stats.drawCalls;
 				_lastMeshes = stats.visibleMeshes;
-				_batchStats.data = '3D 绘制  ${_lastMeshes} → ${_lastDraws} 次    节省 ${stats.savedDrawCalls} 次';
+				_batchStats.data = _scene.environment == null ? '3D 绘制  ${_lastMeshes} → ${_lastDraws} 次    节省 ${stats.savedDrawCalls} 次' :
+					'主场景 ${_lastMain}   阴影 ${stats.shadowCached ? "复用" : Std.string(_lastShadow)}   合计 ${_lastDraws} 次';
 			}
 			var skin:String = stats.lastError != null ? "渲染暂停" : stats.gpuSkinnedMeshes > 0 ? "GPU 蒙皮" :
 				stats.cpuSkinnedMeshes > 0 ? "CPU 蒙皮" : "";
@@ -187,7 +205,7 @@ class GameStage extends Stage {
 		}
 		if (!_scene.autoRender) return;
 		if (_mode == 2) {
-			_robots.animate(dt);
+			_robots.animate(dt, _scene.particles);
 			return;
 		}
 		if (_gallery != null && _gallery.visible) {
@@ -214,6 +232,8 @@ class GameStage extends Stage {
 		}
 		if (_gallery != null) _gallery.visible = _mode == 1;
 		_robots.visible = _mode == 2;
+		_lighting.show(_mode == 2);
+		_hint.visible = _mode != 2;
 		_indicator.visible = _mode == 2;
 		_batchPanel.visible = _mode == 2;
 		_front.visible = _back.visible = _overlay.visible = _mode == 0;
@@ -222,7 +242,7 @@ class GameStage extends Stage {
 		_captions[2].data = _mode == 2 ? "切换蒙皮" : "解绑或恢复";
 		_captions[4].data = _mode == 2 ? "切换挂件" : "切换标题描边";
 		_captions[6].data = _mode == 2 ? "旋转角色" : "透视或正交";
-		_title.data = ["三维主场景直绘", "几何体与拾取", "GLB 角色与骨骼动画"][_mode];
+		_title.data = ["三维主场景直绘", "几何体与拾取", "实时光照与阴影"][_mode];
 		_hint.data = [DEPTH_HINT, "点击球体、方块或半透明平面。交换平面提交顺序，观察重叠区域的颜色。",
 			"共用模型与贴图，独立播放动作。选中角色部件，或切换蒙皮方式比较画面。"][_mode];
 		_status.data = _mode == 1 ? _gallery.select(null) : "点击“读取统计”查看最近一次三维提交。";
@@ -295,7 +315,8 @@ class GameStage extends Stage {
 		var stats:RenderStats3D = _scene.stats;
 		if (_mode == 2) {
 			_status.data = stats.lastError != null ? stats.lastError :
-				'绘制 ${stats.drawCalls}    多纹理批次 ${stats.multiTextureBatches}    三角形 ${stats.triangles}    顶点缓冲 ${stats.vertexBuffers}    贴图 ${stats.textures}    GPU 蒙皮 ${stats.gpuSkinnedMeshes}    CPU 蒙皮 ${stats.cpuSkinnedMeshes}';
+				stats.effectWarning != null ? stats.effectWarning :
+				'总计 ${stats.drawCalls}    主场景 ${stats.mainDrawCalls}    阴影 ${stats.shadowDrawCalls}${stats.shadowCached ? "（复用）" : ""}    天空 ${stats.skyDrawCalls}    粒子 ${stats.particleDrawCalls}    泛光 ${stats.bloomDrawCalls}    合批节省 ${stats.savedDrawCalls}    缓冲 ${Math.round(stats.targetBytes / 1024)} KiB';
 			return;
 		}
 		var summary:String = '帧 ${stats.frames}    绘制 ${stats.drawCalls}    三角形 ${stats.triangles}    顶点缓冲 ${stats.vertexBuffers}    深度 ${stats.depthBits} 位';

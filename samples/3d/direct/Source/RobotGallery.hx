@@ -8,12 +8,19 @@ import hx.display3d.Model3D;
 import hx.display3d.Node3D;
 import hx.events.FutureErrorEvent;
 import hx.geometry3d.Geometry3D;
+import hx.effect3d.ParticleSystem3D;
+import hx.effect3d.Trail3D;
+import hx.geom.Matrix3D;
 
 /** 三个实例共用一份模型，分别维护姿态、挂件和播放状态。 */
 class RobotGallery extends Node3D {
 	private var _assets:Assets = new Assets();
 	private var _models:Array<Model3D> = [];
 	private var _props:Array<Mesh3D> = [];
+	private var _trails:Array<Trail3D> = [];
+	private var _particles:ParticleSystem3D;
+	private var _matrix:Matrix3D = new Matrix3D();
+	private var _time:Float = 0;
 	private var _walk:Bool = true;
 	private var _turn:Bool = false;
 	private var _gpu:Bool = true;
@@ -24,7 +31,7 @@ class RobotGallery extends Node3D {
 	public function new(notify:String->Void) {
 		super();
 		_notify = notify;
-		_assets.loadModel("assets/robot.glb");
+		_assets.loadModel("assets/robot.glb", true);
 		_assets.onComplete(ready);
 		_assets.onError(function(error:FutureErrorEvent):Void {
 			_assets.stop();
@@ -51,6 +58,11 @@ class RobotGallery extends Node3D {
 			model.animation.speed = 0.8 + i * 0.2;
 			model.animation.seek(i * 0.19);
 			model.gpuSkinning = _gpu;
+			for (mesh in model.meshes) {
+				mesh.material.metallic = i == 0 ? 0.1 : i == 1 ? 0.48 : 0.8;
+				mesh.material.roughness = i == 0 ? 0.78 : i == 1 ? 0.42 : 0.23;
+				if (mesh.name == "FaceScreen") mesh.material.metallic = 0;
+			}
 			addChild(model);
 			_models.push(model);
 			var hand:Node3D = model.findNode("Wrist.R");
@@ -59,21 +71,46 @@ class RobotGallery extends Node3D {
 			baton.rotationX = 18;
 			baton.visible = _showProps;
 			baton.name = "右手挂件";
+			baton.castShadow = false;
+			baton.material.emissive = baton.color;
+			baton.material.emissiveIntensity = 2.5;
 			hand.addChild(baton);
 			_props.push(baton);
 			var pad:Mesh3D = new Mesh3D(platform, i == 1 ? 0x38767f : 0x294563);
 			pad.setScale(1.06 * scale, 0.06, 0.58 * scale);
 			pad.setPosition(model.x, model.y - 0.055, model.z);
-			pad.pickable = false;
+			pad.pickable = pad.castShadow = false;
 			addChild(pad);
 		}
-		_notify("模型已加载    3 个独立实例    15 个关节    点击角色可查看命中的部件");
+		_notify("从左至右为哑光、半金属和亮面金属。切换主光方向可对比材质和投影。");
 	}
 
-	public function animate(dt:Float):Void {
+	public function animate(dt:Float, particles:ParticleSystem3D):Void {
 		for (model in _models) {
 			model.update(dt);
 			if (_turn) model.rotationY = (model.rotationY + dt * 38) % 360;
+		}
+		if (particles != _particles) {
+			_particles = particles;
+			_trails.resize(0);
+		}
+		if (particles == null) return;
+		particles.update(dt);
+		_time += dt;
+		var emit:Bool = _time >= 0.04;
+		if (emit) _time %= 0.04;
+		for (i in 0..._props.length) {
+			var prop:Mesh3D = _props[i];
+			if (_trails.length <= i) _trails.push(new Trail3D(particles, prop.color, 0.11, 0.38));
+			if (!prop.visible) {
+				_trails[i].reset();
+				continue;
+			}
+			prop.copyWorldTo(_matrix);
+			var m:Array<Float> = _matrix.rawData;
+			var x:Float = m[12] + 0.37 * m[4], y:Float = m[13] + 0.37 * m[5], z:Float = m[14] + 0.37 * m[6];
+			_trails[i].sample(x, y, z);
+			if (emit) particles.emit(x, y, z, Math.random() - 0.5, 0.6 + Math.random(), 0.3, prop.color, 0.115, 0.48);
 		}
 	}
 

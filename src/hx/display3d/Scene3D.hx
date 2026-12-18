@@ -1,5 +1,8 @@
 package hx.display3d;
 
+import hx.geom.Ray3D;
+import hx.render3d.PickResult3D;
+import hx.render3d.Raycaster3D;
 import hx.render3d.RenderStats3D;
 
 /** 独立于二维布局和 GPU 的三维世界。场景解绑后仍可重新使用。 */
@@ -15,6 +18,7 @@ class Scene3D {
 
 	public var isDisposed(default, null):Bool = false;
 	@:noCompletion public var renderVersion(default, null):Int = 0;
+	private var _raycaster:Raycaster3D;
 
 	public function new() {
 		root._isRoot = true;
@@ -37,11 +41,25 @@ class Scene3D {
 		renderVersion++;
 	}
 
+	/** 使用逻辑舞台坐标拾取。二维界面的命中优先级由调用方决定。 */
+	public function pick(camera:Camera3D, stageX:Float, stageY:Float, width:Float, height:Float):PickResult3D {
+		if (isDisposed || !(stageX >= 0 && stageX < width && stageY >= 0 && stageY < height)) return null;
+		return raycast(camera.screenRay(stageX, stageY, width, height));
+	}
+
+	/** 返回射线范围内最近的可拾取三角形，无命中时返回空。 */
+	public function raycast(ray:Ray3D):PickResult3D {
+		if (isDisposed) return null;
+		if (_raycaster == null) _raycaster = new Raycaster3D();
+		return _raycaster.intersect(root, ray);
+	}
+
 	/** 引擎在下一次更新时自动解绑已释放的场景。 */
 	public function dispose():Void {
 		if (isDisposed) return;
 		isDisposed = true;
 		onUpdate = null;
+		_raycaster = null;
 		root.removeChildren();
 	}
 }

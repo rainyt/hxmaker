@@ -21,7 +21,7 @@ class Node3D {
 
 	private var _children:Array<Node3D> = [];
 	@:allow(hx.display3d.Scene3D) private var _isRoot:Bool = false;
-	private var _world:Matrix3D = new Matrix3D();
+	@:allow(hx.display3d.Mesh3D) private var _world:Matrix3D = new Matrix3D();
 	private var _dirty:Bool = true;
 	private var _parentVersion:Int = -1;
 
@@ -85,7 +85,7 @@ class Node3D {
 		out.copyRawDataFrom(_world.rawData);
 	}
 
-	private function updateAncestors():Void {
+	@:allow(hx.display3d.Mesh3D) private function updateAncestors():Void {
 		if (parent != null) parent.updateAncestors();
 		updateWorld();
 	}

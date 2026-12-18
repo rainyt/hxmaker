@@ -5,6 +5,15 @@ import hx.geom.Matrix3D;
 /** 右手坐标系的三维节点。旋转单位为度，依次绕 X、Y、Z 轴旋转。 */
 class Node3D {
 	public var parent(default, null):Node3D;
+	public var name:String = "";
+	private var _base:Matrix3D;
+
+	/** 导入姿态保留四元数精度，节点自身的变换作为局部附加偏移。 */
+	@:allow(hx.display3d.Model3D)
+	private inline function setBase(value:Matrix3D):Void {
+		_base = value;
+		_dirty = true;
+	}
 	public var visible:Bool = true;
 	public var numChildren(get, never):Int;
 	public var worldVersion(default, null):Int = 0;
@@ -118,6 +127,7 @@ class Node3D {
 		m[13] = y;
 		m[14] = z;
 		m[15] = 1;
+		if (_base != null) _world.append(_base);
 		if (parent != null) _world.append(parent._world);
 		_parentVersion = version;
 		_dirty = false;

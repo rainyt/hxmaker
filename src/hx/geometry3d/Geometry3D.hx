@@ -5,10 +5,13 @@ import hx.geom.Bounds3D;
 /** 静态三角形列表。每个顶点依次存储局部坐标 x、y、z 和亮度。 */
 class Geometry3D {
 	private var _data:Array<Float>;
+	public var uvs(default, null):Array<Float>;
+	/** 每顶点四个关节索引和四个权重，上传和动画共享只读数据。 */
+	public var influences(default, null):Array<Float>;
 	public var vertexCount(default, null):Int;
 	public var bounds(default, null):Bounds3D;
 
-	public function new(vertices:Array<Float>) {
+	public function new(vertices:Array<Float>, uvs:Array<Float> = null, influences:Array<Float> = null) {
 		if (vertices == null || vertices.length == 0 || vertices.length % 12 != 0)
 			throw "几何数据必须由完整三角形组成";
 		var minX:Float = vertices[0], maxX:Float = minX;
@@ -30,11 +33,19 @@ class Geometry3D {
 		bounds = new Bounds3D(minX, minY, minZ, maxX, maxY, maxZ);
 		_data = vertices.copy();
 		vertexCount = Std.int(vertices.length / 4);
+		if (uvs != null && uvs.length != vertexCount * 2) throw "三维纹理坐标数量不匹配";
+		if (influences != null && influences.length > 0 && influences.length != vertexCount * 8) throw "关节权重数量不匹配";
+		this.uvs = uvs;
+		this.influences = influences != null && influences.length > 0 ? influences : null;
 	}
 
 	/** 仅供上传时按索引读取，避免将可变数据暴露给调用者。 */
 	public inline function getValue(index:Int):Float {
 		return _data[index];
+	}
+
+	@:noCompletion public inline function getVertexData():Array<Float> {
+		return _data;
 	}
 
 	/** 创建以原点为中心的长方体，六面使用不同亮度。 */
@@ -65,7 +76,7 @@ class Geometry3D {
 		return new Geometry3D([
 			-x, -y, 0., 1., x, -y, 0., 1., x, y, 0., 1.,
 			-x, -y, 0., 1., x, y, 0., 1., -x, y, 0., 1.
-		]);
+		], [0., 1., 1., 1., 1., 0., 0., 1., 1., 0., 0., 0.]);
 	}
 
 	/** 经纬球体。只计算一份经线，首尾复用相同坐标，极点处跳过退化三角形。 */

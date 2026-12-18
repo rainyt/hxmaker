@@ -1,0 +1,91 @@
+package hx.assets;
+
+import hx.animation3d.AnimationPose3D;
+import hx.animation3d.AnimationClip3D;
+import hx.formats.gltf.GltfData.GltfNodeData;
+import hx.formats.gltf.GltfData.GltfSkinData;
+import hx.display3d.Model3D;
+import hx.formats.gltf.GltfData;
+import hx.formats.gltf.GltfData.GltfPrimitiveData;
+import hx.geometry3d.Geometry3D;
+import hx.material3d.Material3D;
+import hx.material3d.Texture3D;
+
+/** 共享源资产。实例只持有自己的节点、材质参数、姿态和关节矩阵。 */
+@:allow(hx.display3d.Model3D)
+class ModelAsset {
+	private var _data:ModelLayout3D;
+	private var _geometry:Array<Array<Geometry3D>>;
+	private var _materials:Array<Material3D> = [];
+	private var _rest:AnimationPose3D;
+	public var warnings(get, never):Array<String>;
+
+	private function get_warnings():Array<String> {
+		return _data.warnings.copy();
+	}
+
+	public function new(data:GltfData, textures:Array<Texture3D>) {
+		// 不持有解析器的索引、法线、压缩图片及原始顶点数组。
+		_data = {
+			nodes: data.nodes, parents: data.parents, scenes: data.scenes, scene: data.scene,
+			skins: data.skins, animations: data.animations, warnings: data.warnings,
+			materialIds: [for (mesh in data.meshes) [for (primitive in mesh) primitive.material]]
+		};
+		_rest = new AnimationPose3D([for (n in data.nodes) n.translation], [for (n in data.nodes) n.rotation], [for (n in data.nodes) n.scale]);
+		_geometry = [for (mesh in data.meshes) [for (primitive in mesh) buildGeometry(primitive)]];
+		for (source in data.materials) {
+			var mat:Material3D = new Material3D(source.color, source.alphaMode == "BLEND" ? source.opacity : 1);
+			if (source.baseColorTexture >= 0) {
+				mat.texture = textures[source.baseColorTexture];
+				if (mat.texture == null) throw "GLB 缺少已解码的基础色贴图";
+			}
+			mat.blendTextureAlpha = source.alphaMode == "BLEND";
+			if (source.alphaMode == "MASK") {
+				mat.alphaCutoff = source.alphaCutoff;
+				mat.maskFactor = source.opacity;
+				if (source.opacity < source.alphaCutoff) mat.alpha = 0;
+			}
+			_materials.push(mat);
+		}
+	}
+
+	private static function buildGeometry(p:GltfPrimitiveData):Geometry3D {
+		var vertices:Array<Float> = [];
+		var uv:Array<Float> = [];
+		var skin:Array<Float> = [];
+		for (index in p.indices) {
+			var i:Int = index * 3;
+			vertices.push(p.positions[i]);
+			vertices.push(p.positions[i + 1]);
+			vertices.push(p.positions[i + 2]);
+			// 使用局部法线生成固定明暗，动态灯光由后续光照管线处理。
+			var light:Float = 1;
+			if (p.normals.length > 0)
+				light = 0.64 + 0.36 * Math.max(0, -0.36 * p.normals[i] + 0.8 * p.normals[i + 1] + 0.48 * p.normals[i + 2]);
+			vertices.push(light);
+			uv.push(p.uvs[index * 2]);
+			uv.push(p.uvs[index * 2 + 1]);
+			if (p.joints.length > 0) {
+				for (j in 0...4) skin.push(p.joints[index * 4 + j]);
+				for (j in 0...4) skin.push(p.weights[index * 4 + j]);
+			}
+		}
+		return new Geometry3D(vertices, uv, skin);
+	}
+
+	public function instantiate(sceneIndex:Int = -1):Model3D {
+		return new Model3D(this, sceneIndex);
+	}
+}
+
+/** 实例化所需的只读节点布局。 */
+typedef ModelLayout3D = {
+	var nodes:Array<GltfNodeData>;
+	var parents:Array<Int>;
+	var scenes:Array<Array<Int>>;
+	var scene:Int;
+	var skins:Array<GltfSkinData>;
+	var animations:Array<AnimationClip3D>;
+	var warnings:Array<String>;
+	var materialIds:Array<Array<Int>>;
+}

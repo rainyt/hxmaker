@@ -21,6 +21,7 @@ class Bounds3D {
 
 	/** 取线性部分的绝对值变换半长，兼容负缩放以及父子变换产生的剪切。 */
 	@:allow(hx.display3d.Mesh3D)
+	@:allow(hx.animation3d.SkinBinding3D)
 	private function transformFrom(local:Bounds3D, world:Matrix3D):Void {
 		var m:Array<Float> = world.rawData;
 		x = local.x * m[0] + local.y * m[4] + local.z * m[8] + m[12];
@@ -29,5 +30,18 @@ class Bounds3D {
 		halfX = local.halfX * Math.abs(m[0]) + local.halfY * Math.abs(m[4]) + local.halfZ * Math.abs(m[8]);
 		halfY = local.halfX * Math.abs(m[1]) + local.halfY * Math.abs(m[5]) + local.halfZ * Math.abs(m[9]);
 		halfZ = local.halfX * Math.abs(m[2]) + local.halfY * Math.abs(m[6]) + local.halfZ * Math.abs(m[10]);
+	}
+
+	@:allow(hx.animation3d.SkinBinding3D)
+	private function include(other:Bounds3D):Void {
+		var left:Float = Math.min(x - halfX, other.x - other.halfX);
+		var bottom:Float = Math.min(y - halfY, other.y - other.halfY);
+		var back:Float = Math.min(z - halfZ, other.z - other.halfZ);
+		halfX = (Math.max(x + halfX, other.x + other.halfX) - left) * 0.5;
+		halfY = (Math.max(y + halfY, other.y + other.halfY) - bottom) * 0.5;
+		halfZ = (Math.max(z + halfZ, other.z + other.halfZ) - back) * 0.5;
+		x = left + halfX;
+		y = bottom + halfY;
+		z = back + halfZ;
 	}
 }

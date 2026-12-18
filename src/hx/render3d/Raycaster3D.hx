@@ -52,12 +52,13 @@ class Raycaster3D {
 		var dz:Float = m[2] * d.x + m[6] * d.y + m[10] * d.z;
 		var g:Geometry3D = mesh.geometry;
 		var count:Int = Std.int(g.vertexCount / 3);
+		var vertices:Array<Float> = mesh.skinBinding == null ? g.getVertexData() : mesh.skinBinding.vertices();
 		for (triangle in 0...count) {
 			// Möller–Trumbore 求交，直接使用标量避免为每个三角形创建临时向量。
 			var i:Int = triangle * 12;
-			var ax:Float = g.getValue(i), ay:Float = g.getValue(i + 1), az:Float = g.getValue(i + 2);
-			var ex:Float = g.getValue(i + 4) - ax, ey:Float = g.getValue(i + 5) - ay, ez:Float = g.getValue(i + 6) - az;
-			var fx:Float = g.getValue(i + 8) - ax, fy:Float = g.getValue(i + 9) - ay, fz:Float = g.getValue(i + 10) - az;
+			var ax:Float = vertices[i], ay:Float = vertices[i + 1], az:Float = vertices[i + 2];
+			var ex:Float = vertices[i + 4] - ax, ey:Float = vertices[i + 5] - ay, ez:Float = vertices[i + 6] - az;
+			var fx:Float = vertices[i + 8] - ax, fy:Float = vertices[i + 9] - ay, fz:Float = vertices[i + 10] - az;
 			var px:Float = dy * fz - dz * fy, py:Float = dz * fx - dx * fz, pz:Float = dx * fy - dy * fx;
 			var det:Float = ex * px + ey * py + ez * pz;
 			if (det * det <= 1e-24 * (ex * ex + ey * ey + ez * ez) * (px * px + py * py + pz * pz)) continue;

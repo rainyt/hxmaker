@@ -294,6 +294,26 @@ class Assets extends Future<Assets, Dynamic> {
 		#end
 	}
 
+	#if (hxmaker_3d && openfl)
+	private var _models:Map<String, ModelAsset>;
+
+	/** 加载自包含 GLB 2.0，图片解码与模型解析共用一次完成通知。 */
+	public function loadModel(path:String):Void {
+		pushFuture(new hx.core.ModelFuture(getNativePath(path), false));
+	}
+
+	/** 按不含扩展名的资源名取得共享模型。 */
+	public function getModel(name:String):ModelAsset {
+		var value:ModelAsset = _models == null ? null : _models.get(name);
+		if (value != null) return value;
+		for (child in uiAssetses) {
+			value = child.getModel(name);
+			if (value != null) return value;
+		}
+		return null;
+	}
+	#end
+
 	/**
 	 * 加载位图资源
 	 * @param path 
@@ -506,6 +526,12 @@ class Assets extends Future<Assets, Dynamic> {
 	}
 
 	public function pushAssets(assets:Assets):Void {
+		#if (hxmaker_3d && openfl)
+		if (assets._models != null) {
+			if (_models == null) _models = [];
+			for (key => value in assets._models) _models.set(key, value);
+		}
+		#end
 		for (key => value in assets.bitmapDatas) {
 			this.bitmapDatas.set(key, value);
 		}
@@ -556,6 +582,17 @@ class Assets extends Future<Assets, Dynamic> {
 			}
 		}
 		this.bitmapDatas.clear();
+		#if (hxmaker_3d && openfl)
+		// 已完成的请求仍通过 Future.value 引用模型，清理时一并移除。
+		if (_models != null && (!loading || loadedCounts == totalCounts)) {
+			var index:Int = futures.length;
+			while (index > 0) {
+				var request:Future<Dynamic, Dynamic> = futures[--index];
+				if (request.isComplete && (request is hx.core.ModelFuture)) futures.splice(index, 1);
+			}
+		}
+		_models = null;
+		#end
 		this.atlases.clear();
 		this.sounds.clear();
 		this.uiAssetses.clear();
@@ -601,6 +638,11 @@ class Assets extends Future<Assets, Dynamic> {
 			strings.set(formatName(future.getLoadData()), data);
 		} else if (data is BitmapData) {
 			bitmapDatas.set(formatName(future.getLoadData()), data);
+		#if (hxmaker_3d && openfl)
+		} else if (data is ModelAsset) {
+			if (_models == null) _models = [];
+			_models.set(formatName(future.getLoadData()), data);
+		#end
 		} else if (data is Atlas) {
 			atlases.set(formatName(future.getLoadData()), data);
 		} else if (#if (spine_haxe || spine_hx) data is SpineTextureAtlas #else false #end) {

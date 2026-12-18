@@ -5,6 +5,10 @@ class Material3D {
 	public var color:Int;
 	public var alpha(default, set):Float = 1;
 	public var vertexLighting:Bool;
+	public var texture:Texture3D;
+	public var blendTextureAlpha:Bool = false;
+	public var alphaCutoff:Float = -1;
+	public var maskFactor:Float = 1;
 
 	public function new(color:Int = 0xffffff, alpha:Float = 1, vertexLighting:Bool = true) {
 		this.color = color;
@@ -18,6 +22,11 @@ class Material3D {
 	}
 
 	public inline function clone():Material3D {
-		return new Material3D(color, alpha, vertexLighting);
+		var copy:Material3D = new Material3D(color, alpha, vertexLighting);
+		copy.texture = texture;
+		copy.blendTextureAlpha = blendTextureAlpha;
+		copy.alphaCutoff = alphaCutoff;
+		copy.maskFactor = maskFactor;
+		return copy;
 	}
 }

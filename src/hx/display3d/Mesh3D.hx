@@ -11,6 +11,8 @@ class Mesh3D extends Node3D {
 	public var material(default, set):Material3D;
 	public var color(get, set):Int;
 	public var pickable:Bool = true;
+	@:allow(hx.display3d.Model3D) public var skinBinding(default, null):hx.animation3d.SkinBinding3D;
+	private var _skinVersion:Int = -1;
 	public var frustumCulling:Bool = true;
 
 	private var _bounds:Bounds3D = new Bounds3D();
@@ -45,8 +47,12 @@ class Mesh3D extends Node3D {
 
 	/** 遍历时世界矩阵已经更新，直接按版本复用包围盒。 */
 	@:noCompletion public inline function updateBounds(world:Matrix3D):Bounds3D {
-		if (_boundsVersion != worldVersion) {
-			_bounds.transformFrom(geometry.bounds, world);
+		if (_boundsVersion != worldVersion || (skinBinding != null && _skinVersion != skinBinding.skin.version)) {
+			if (skinBinding == null) _bounds.transformFrom(geometry.bounds, world);
+			else {
+				skinBinding.updateBounds(world, _bounds);
+				_skinVersion = skinBinding.skin.version;
+			}
 			_boundsVersion = worldVersion;
 		}
 		return _bounds;

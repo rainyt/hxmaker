@@ -35,7 +35,7 @@ class RenderQueue3D {
 				var box:Bounds3D = mesh.updateBounds(world);
 				if (mesh.frustumCulling && !_frustum.intersects(box)) {
 					culled.push(mesh);
-				} else if (alpha == 1) {
+				} else if (alpha == 1 && !mesh.material.blendTextureAlpha) {
 					opaque.push(mesh);
 				} else {
 					// 透视和正交投影的裁剪空间 Z 均随相机深度单调递增。

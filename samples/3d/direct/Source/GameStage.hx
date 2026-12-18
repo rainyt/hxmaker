@@ -33,7 +33,12 @@ class GameStage extends Stage {
 	private var _status:Label;
 	private var _title:Label;
 	private var _hint:Label;
+	private var _indicator:Label;
+	private var _lastSkin:String;
 	private var _gallery:GeometryGallery;
+	private var _robots:RobotGallery;
+	private var _captions:Array<Label> = [];
+	private var _mode:Int = 2;
 	private static inline var DEPTH_HINT:String = "青色方块在前，橙色方块在后。暂停后交换提交顺序，遮挡关系应保持不变。";
 	private var _swatches:Array<BitmapData> = [];
 	private var _controls:Box;
@@ -65,6 +70,8 @@ class GameStage extends Stage {
 
 		_title = label("三维主场景直绘", 24, 18, 24, 0xf4f7fd);
 		addChild(_title);
+		_indicator = label("", 0, 26, 15, 0x55ddc7);
+		addChild(_indicator);
 		_hint = label(DEPTH_HINT, 24, 56, 15, 0xacc1df);
 		addChild(_hint);
 
@@ -95,19 +102,39 @@ class GameStage extends Stage {
 		_status = label("点击“读取统计”查看最近一次三维提交。", 0, 0, 14, 0xb5cde7);
 		_controls.addChild(_status);
 		button("暂停或继续", 0, toggleAnimation);
-		button("交换提交顺序", 130, swapOrder);
-		button("解绑或恢复", 260, toggleScene);
+		button("切换动作", 130, swapOrder);
+		button("切换蒙皮", 260, toggleScene);
 		button("读取统计", 390, report);
-		button("切换标题描边", 520, toggleFilter);
+		button("显示挂件", 520, toggleFilter);
 		button("切换展示场景", 650, toggleGallery);
-		button("透视或正交", 780, toggleProjection);
+		button("旋转角色", 780, toggleProjection);
+		_robots = new RobotGallery(function(message:String):Void {
+			if (_mode == 2) _status.data = message;
+			_scene.requestRender();
+		});
+		_scene.addChild(_robots);
+		showMode();
 		addEventListener(MouseEvent.MOUSE_DOWN, pickMesh);
 		addEventListener(Event.RESIZE, placeOverlay);
 		placeOverlay(null);
 	}
 
 	private function animate(dt:Float):Void {
+		if (_mode == 2) {
+			var stats:RenderStats3D = _scene.stats;
+			var skin:String = stats.lastError != null ? "渲染暂停" : stats.gpuSkinnedMeshes > 0 ? "GPU 蒙皮" :
+				stats.cpuSkinnedMeshes > 0 ? "CPU 蒙皮" : "";
+			if (skin != _lastSkin) {
+				_lastSkin = skin;
+				_indicator.data = skin;
+				if (stats.lastError != null) _status.data = stats.lastError;
+			}
+		}
 		if (!_scene.autoRender) return;
+		if (_mode == 2) {
+			_robots.animate(dt);
+			return;
+		}
 		if (_gallery != null && _gallery.visible) {
 			_gallery.animate(dt);
 			return;
@@ -117,37 +144,64 @@ class GameStage extends Stage {
 	}
 
 	private function toggleGallery():Void {
-		if (_gallery == null) {
+		_mode = (_mode + 1) % 3;
+		if (!_bound) {
+			_bound = true;
+			Hxmaker.setScene3D(_scene, _camera);
+		}
+		showMode();
+	}
+
+	private function showMode():Void {
+		if (_mode == 1 && _gallery == null) {
 			_gallery = new GeometryGallery();
-			_gallery.visible = false;
 			_scene.addChild(_gallery);
 		}
-		_gallery.visible = !_gallery.visible;
-		_front.visible = _back.visible = _overlay.visible = !_gallery.visible;
-		_title.data = _gallery.visible ? "几何体与拾取" : "三维主场景直绘";
-		_hint.data = _gallery.visible ? "点击球体、方块或半透明平面。交换平面提交顺序，观察重叠区域的颜色。" : DEPTH_HINT;
-		_status.data = _gallery.visible ? _gallery.select(null) : "点击“读取统计”查看最近一次三维提交。";
+		if (_gallery != null) _gallery.visible = _mode == 1;
+		_robots.visible = _mode == 2;
+		_indicator.visible = _mode == 2;
+		_front.visible = _back.visible = _overlay.visible = _mode == 0;
+		_camera.orthographicHeight = 0;
+		_captions[1].data = _mode == 2 ? "切换动作" : "交换提交顺序";
+		_captions[2].data = _mode == 2 ? "切换蒙皮" : "解绑或恢复";
+		_captions[4].data = _mode == 2 ? "切换挂件" : "切换标题描边";
+		_captions[6].data = _mode == 2 ? "旋转角色" : "透视或正交";
+		_title.data = ["三维主场景直绘", "几何体与拾取", "GLB 角色与骨骼动画"][_mode];
+		_hint.data = [DEPTH_HINT, "点击球体、方块或半透明平面。交换平面提交顺序，观察重叠区域的颜色。",
+			"共用模型与贴图，独立播放动作。选中角色部件，或切换蒙皮方式比较画面。"][_mode];
+		_status.data = _mode == 1 ? _gallery.select(null) : "点击“读取统计”查看最近一次三维提交。";
 		_scene.requestRender();
 	}
 
 	private function toggleProjection():Void {
+		if (_mode == 2) {
+			_status.data = _robots.toggleTurn();
+			return;
+		}
 		_camera.orthographicHeight = _camera.orthographicHeight == 0 ? 5.4 : 0;
 		_status.data = _camera.orthographicHeight == 0 ? "透视投影" : "正交投影";
 		_scene.requestRender();
 	}
 
 	private function pickMesh(event:MouseEvent):Void {
-		if (!_bound || _gallery == null || !_gallery.visible || event.stageY < 96 || event.stageY >= _controls.y) return;
-		_status.data = _gallery.select(_scene.pick(_camera, event.stageX, event.stageY, stageWidth, stageHeight));
+		if (!_bound || _mode == 0 || event.stageY < 96 || event.stageY >= _controls.y) return;
+		var hit:hx.render3d.PickResult3D = _scene.pick(_camera, event.stageX, event.stageY, stageWidth, stageHeight);
+		if (_mode == 2) _status.data = hit == null ? "未命中角色。" : '当前姿态命中  ${hit.mesh.name}    三角形  ${hit.triangle}';
+		else _status.data = _gallery.select(hit);
 		_scene.requestRender();
 	}
 
 	private function toggleAnimation():Void {
 		_scene.autoRender = !_scene.autoRender;
-		_status.data = _scene.autoRender ? "正在旋转" : "已暂停。可以交换提交顺序观察深度遮挡。";
+		_status.data = _scene.autoRender ? "正在旋转" : "已暂停。点击暂停或继续可恢复动画。";
 	}
 
 	private function swapOrder():Void {
+		if (_mode == 2) {
+			_status.data = _robots.changeClip();
+			_scene.requestRender();
+			return;
+		}
 		if (_gallery != null && _gallery.visible) {
 			_status.data = _gallery.swapSheets();
 			_scene.requestRender();
@@ -161,6 +215,11 @@ class GameStage extends Stage {
 	}
 
 	private function toggleScene():Void {
+		if (_mode == 2) {
+			_status.data = _robots.toggleSkin();
+			_scene.requestRender();
+			return;
+		}
 		_bound = !_bound;
 		if (_bound) Hxmaker.setScene3D(_scene, _camera);
 		else Hxmaker.setScene3D(null);
@@ -168,11 +227,21 @@ class GameStage extends Stage {
 	}
 
 	private function toggleFilter():Void {
+		if (_mode == 2) {
+			_status.data = _robots.toggleProps();
+			_scene.requestRender();
+			return;
+		}
 		_title.filters = _title.filters == null ? [new LabelStrokeFilter(2, 0x357ac7)] : null;
 	}
 
 	private function report():Void {
 		var stats:RenderStats3D = _scene.stats;
+		if (_mode == 2) {
+			_status.data = stats.lastError != null ? stats.lastError :
+				'绘制 ${stats.drawCalls}    三角形 ${stats.triangles}    顶点缓冲 ${stats.vertexBuffers}    贴图 ${stats.textures}    GPU 蒙皮 ${stats.gpuSkinnedMeshes}    CPU 蒙皮 ${stats.cpuSkinnedMeshes}';
+			return;
+		}
 		var summary:String = '帧 ${stats.frames}    绘制 ${stats.drawCalls}    三角形 ${stats.triangles}    顶点缓冲 ${stats.vertexBuffers}    深度 ${stats.depthBits} 位';
 		summary += '    剔除 ${stats.culledMeshes}    透明 ${stats.transparentMeshes}';
 		#if debug
@@ -183,6 +252,7 @@ class GameStage extends Stage {
 	}
 
 	private function placeOverlay(event:Event):Void {
+		_indicator.x = stageWidth - 116;
 		_overlay.x = Math.round((stageWidth - 150) / 2);
 		_overlay.y = Math.round((stageHeight - 30) / 2);
 		_controls.x = 24;
@@ -206,7 +276,9 @@ class GameStage extends Stage {
 		box.background = new Quad(124, 36, 0x244568);
 		box.mouseChildren = false;
 		box.mouseClickEnabled = true;
-		box.addChild(label(title, 14, 7, 15, 0xffffff));
+		var caption:Label = label(title, 14, 7, 15, 0xffffff);
+		_captions.push(caption);
+		box.addChild(caption);
 		box.addEventListener(MouseEvent.CLICK, (_:MouseEvent) -> action());
 		_controls.addChild(box);
 	}
@@ -215,6 +287,7 @@ class GameStage extends Stage {
 		removeEventListener(MouseEvent.MOUSE_DOWN, pickMesh);
 		removeEventListener(Event.RESIZE, placeOverlay);
 		if (_bound) Hxmaker.setScene3D(null);
+		if (_robots != null) _robots.dispose();
 		if (_scene != null) _scene.dispose();
 		super.dispose();
 		for (bitmap in _swatches) bitmap.dispose();

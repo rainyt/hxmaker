@@ -1,0 +1,12 @@
+<project>
+    <meta title="hxmaker 三维主场景直绘" package="hxmaker.examples.direct3d" version="1.0.0" />
+    <app main="Main" file="direct3d" path="Export" />
+    <haxedef name="hxmaker_3d" />
+    <haxelib name="hxmaker-openfl" />
+    <haxelib name="spine-haxe" />
+    <haxelib name="actuate" />
+    <source path="../../../src" />
+    <source path="Source" />
+    <assets path="Assets" rename="assets" />
+    <window width="960" height="640" background="#0b1424" depth-buffer="true" stencil-buffer="true" />
+</project>

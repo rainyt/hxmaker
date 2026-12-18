@@ -1,0 +1,87 @@
+package hx.display3d;
+
+import hx.geom.Ray3D;
+import hx.render3d.PickResult3D;
+import hx.render3d.Raycaster3D;
+import hx.render3d.RenderStats3D;
+import hx.render3d.BatchMode3D;
+
+/** 独立于二维布局和 GPU 的三维世界。场景解绑后仍可重新使用。 */
+class Scene3D {
+	public var root(default, null):Node3D = new Node3D();
+
+	/** 关闭后，改变场景内容时调用 requestRender。二维重绘仍会重画主场景。 */
+	public var autoRender:Bool = true;
+
+	/** 留空时沿用无光照直绘，不创建灯光、天空或阴影资源。 */
+	public var environment(default, set):hx.light.Environment3D;
+
+	private function set_environment(value:hx.light.Environment3D):hx.light.Environment3D {
+		if (value != environment) requestRender();
+		return environment = value;
+	}
+
+	/** 可选的世界空间粒子和拖尾。未绑定时不创建动态缓冲。 */
+	public var particles:hx.effect3d.ParticleSystem3D;
+
+	public var stats(default, null):RenderStats3D = new RenderStats3D();
+	/** 仅影响兼容的不透明蒙皮部件。切换后会请求重绘。 */
+	public var batchMode(default, set):BatchMode3D = MULTI_TEXTURE;
+
+	private function set_batchMode(value:BatchMode3D):BatchMode3D {
+		if (batchMode != value) requestRender();
+		return batchMode = value;
+	}
+
+	/** 每次引擎更新调用一次，时间单位为秒。 */
+	public var onUpdate:Float->Void;
+
+	public var isDisposed(default, null):Bool = false;
+	@:noCompletion public var renderVersion(default, null):Int = 0;
+	private var _raycaster:Raycaster3D;
+
+	public function new() {
+		root._isRoot = true;
+	}
+
+	public function addChild(child:Node3D):Node3D {
+		if (isDisposed) throw "三维场景已经释放";
+		root.addChild(child);
+		requestRender();
+		return child;
+	}
+
+	public function removeChild(child:Node3D):Node3D {
+		requestRender();
+		return root.removeChild(child);
+	}
+
+	/** 请求下一次引擎更新时重绘，不使二维舞台置脏。 */
+	public inline function requestRender():Void {
+		renderVersion++;
+	}
+
+	/** 使用逻辑舞台坐标拾取。二维界面的命中优先级由调用方决定。 */
+	public function pick(camera:Camera3D, stageX:Float, stageY:Float, width:Float, height:Float):PickResult3D {
+		if (isDisposed || !(stageX >= 0 && stageX < width && stageY >= 0 && stageY < height)) return null;
+		return raycast(camera.screenRay(stageX, stageY, width, height));
+	}
+
+	/** 返回射线范围内最近的可拾取三角形，无命中时返回空。 */
+	public function raycast(ray:Ray3D):PickResult3D {
+		if (isDisposed) return null;
+		if (_raycaster == null) _raycaster = new Raycaster3D();
+		return _raycaster.intersect(root, ray);
+	}
+
+	/** 引擎在下一次更新时自动解绑已释放的场景。 */
+	public function dispose():Void {
+		if (isDisposed) return;
+		isDisposed = true;
+		onUpdate = null;
+		particles = null;
+		environment = null;
+		_raycaster = null;
+		root.removeChildren();
+	}
+}

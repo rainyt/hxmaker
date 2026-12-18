@@ -90,10 +90,10 @@ class SkinBatch3D {
 	}
 
 	/** 多纹理着色器只接收完全不透明的普通采样，其余使用原材质程序。 */
-	public function supportsMultiTexture():Bool {
+	public function supportsMultiTexture(lit:Bool = false):Bool {
 		if (parts[0].geometry.uvs == null) return false;
 		for (material in materials) {
-			if (material.texture == null || material.alphaCutoff >= 0 || material.texture.minFilter >= 9984) return false;
+			if ((lit && material.hasSurfaceMaps()) || material.texture == null || material.alphaCutoff >= 0 || material.texture.minFilter >= 9984) return false;
 		}
 		return true;
 	}

@@ -9,6 +9,20 @@ class Material3D {
 	public var blendTextureAlpha:Bool = false;
 	public var alphaCutoff:Float = -1;
 	public var maskFactor:Float = 1;
+	/** 以下参数仅在场景设置了光照环境时生效。 */
+	public var lit:Bool = true;
+	public var metallic:Float = 0;
+	public var roughness:Float = 0.65;
+	public var emissive:Int = 0;
+	public var emissiveIntensity:Float = 1;
+	public var receiveShadow:Bool = true;
+	public var metallicRoughnessTexture:Texture3D;
+	public var occlusionTexture:Texture3D;
+	public var emissiveTexture:Texture3D;
+	public var occlusionStrength:Float = 1;
+	public inline function hasSurfaceMaps():Bool {
+		return metallicRoughnessTexture != null || occlusionTexture != null || emissiveTexture != null;
+	}
 
 	public function new(color:Int = 0xffffff, alpha:Float = 1, vertexLighting:Bool = true) {
 		this.color = color;
@@ -24,6 +38,16 @@ class Material3D {
 	public inline function clone():Material3D {
 		var copy:Material3D = new Material3D(color, alpha, vertexLighting);
 		copy.texture = texture;
+		copy.lit = lit;
+		copy.metallic = metallic;
+		copy.roughness = roughness;
+		copy.emissive = emissive;
+		copy.emissiveIntensity = emissiveIntensity;
+		copy.receiveShadow = receiveShadow;
+		copy.metallicRoughnessTexture = metallicRoughnessTexture;
+		copy.occlusionTexture = occlusionTexture;
+		copy.emissiveTexture = emissiveTexture;
+		copy.occlusionStrength = occlusionStrength;
 		copy.blendTextureAlpha = blendTextureAlpha;
 		copy.alphaCutoff = alphaCutoff;
 		copy.maskFactor = maskFactor;

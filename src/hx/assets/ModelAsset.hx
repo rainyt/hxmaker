@@ -37,6 +37,14 @@ class ModelAsset {
 		_geometry = [for (mesh in data.meshes) [for (primitive in mesh) buildGeometry(primitive)]];
 		for (source in data.materials) {
 			var mat:Material3D = new Material3D(source.color, source.alphaMode == "BLEND" ? source.opacity : 1);
+			mat.metallic = source.metallicFactor;
+			mat.roughness = source.roughnessFactor;
+			var e:Array<Float> = source.emissiveFactor;
+			mat.emissive = (Std.int(Math.sqrt(e[0]) * 255) << 16) | (Std.int(Math.sqrt(e[1]) * 255) << 8) | Std.int(Math.sqrt(e[2]) * 255);
+			mat.occlusionStrength = source.occlusionStrength;
+			if (source.metallicRoughnessTexture >= 0) mat.metallicRoughnessTexture = textures[source.metallicRoughnessTexture];
+			if (source.occlusionTexture >= 0) mat.occlusionTexture = textures[source.occlusionTexture];
+			if (source.emissiveTexture >= 0) mat.emissiveTexture = textures[source.emissiveTexture];
 			if (source.baseColorTexture >= 0) {
 				mat.texture = textures[source.baseColorTexture];
 				if (mat.texture == null) throw "GLB 缺少已解码的基础色贴图";
@@ -55,12 +63,14 @@ class ModelAsset {
 		var vertices:Array<Float> = [];
 		var uv:Array<Float> = [];
 		var skin:Array<Float> = [];
+		var normals:Array<Float> = p.normals.length == 0 ? null : [];
 		for (index in p.indices) {
 			var i:Int = index * 3;
 			vertices.push(p.positions[i]);
 			vertices.push(p.positions[i + 1]);
 			vertices.push(p.positions[i + 2]);
-			// 使用局部法线生成固定明暗，动态灯光由后续光照管线处理。
+			if (normals != null) for (j in 0...3) normals.push(p.normals[i + j]);
+			// 保留无光照模式原有的明暗。
 			var light:Float = 1;
 			if (p.normals.length > 0)
 				light = 0.64 + 0.36 * Math.max(0, -0.36 * p.normals[i] + 0.8 * p.normals[i + 1] + 0.48 * p.normals[i + 2]);
@@ -72,7 +82,7 @@ class ModelAsset {
 				for (j in 0...4) skin.push(p.weights[index * 4 + j]);
 			}
 		}
-		return new Geometry3D(vertices, uv, skin);
+		return new Geometry3D(vertices, uv, skin, normals);
 	}
 
 	public function instantiate(sceneIndex:Int = -1):Model3D {

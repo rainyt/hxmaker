@@ -44,6 +44,13 @@ class SkinBinding3D {
 		}
 	}
 
+	private var _normals:SkinNormals3D;
+
+	public function normals():Array<Float> {
+		if (_normals == null) _normals = new SkinNormals3D();
+		return _normals.update(_geometry, skin);
+	}
+
 	public function vertices():Array<Float> {
 		if (_version == skin.version) return _vertices;
 		var src:Array<Float> = _geometry.getVertexData();

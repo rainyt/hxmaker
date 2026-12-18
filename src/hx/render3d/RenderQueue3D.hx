@@ -12,11 +12,21 @@ class RenderQueue3D {
 	public var opaque(default, null):Array<Mesh3D> = [];
 	public var transparent(default, null):Array<Mesh3D> = [];
 	public var culled(default, null):Array<Mesh3D> = [];
+	/** 独立于主相机的方向光投影列表。 */
+	public var casters(default, null):Array<Mesh3D> = [];
+	private var _lightFrustum:Frustum3D;
+	private var _shadows:Bool;
 	private var _frustum:Frustum3D = new Frustum3D();
 
 	public function new() {}
 
-	public function collect(root:Node3D, viewProjection:Matrix3D):Void {
+	public function collect(root:Node3D, viewProjection:Matrix3D, lightVP:Matrix3D = null):Void {
+		_shadows = lightVP != null;
+		if (_shadows) {
+			if (_lightFrustum == null) _lightFrustum = new Frustum3D();
+			_lightFrustum.update(lightVP);
+		}
+		if (casters.length > 0) casters.resize(0);
 		opaque.resize(0);
 		transparent.resize(0);
 		culled.resize(0);
@@ -33,9 +43,13 @@ class RenderQueue3D {
 			var alpha:Float = mesh.material.alpha;
 			if (alpha > 0) {
 				var box:Bounds3D = mesh.updateBounds(world);
+				var solid:Bool = alpha == 1 && !mesh.material.blendTextureAlpha;
+				// 主相机外的网格也可能投影到可见区域，两次裁剪共享一次变换和包围盒。
+				if (_shadows && solid && mesh.castShadow && (!mesh.frustumCulling || _lightFrustum.intersects(box)))
+					casters.push(mesh);
 				if (mesh.frustumCulling && !_frustum.intersects(box)) {
 					culled.push(mesh);
-				} else if (alpha == 1 && !mesh.material.blendTextureAlpha) {
+				} else if (solid) {
 					opaque.push(mesh);
 				} else {
 					// 透视和正交投影的裁剪空间 Z 均随相机深度单调递增。

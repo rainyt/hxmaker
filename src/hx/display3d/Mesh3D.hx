@@ -11,6 +11,7 @@ class Mesh3D extends Node3D {
 	public var material(default, set):Material3D;
 	public var color(get, set):Int;
 	public var pickable:Bool = true;
+	public var castShadow:Bool = true;
 	@:allow(hx.display3d.Model3D) public var skinBinding(default, null):hx.animation3d.SkinBinding3D;
 	/** 原网格在共享顶点缓冲中的位置，供部分可见时按区间提交。 */
 	@:allow(hx.display3d.Model3D) @:noCompletion public var skinBatch(default, null):hx.render3d.SkinBatch3D;

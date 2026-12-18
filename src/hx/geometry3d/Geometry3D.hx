@@ -5,13 +5,38 @@ import hx.geom.Bounds3D;
 /** 静态三角形列表。每个顶点依次存储局部坐标 x、y、z 和亮度。 */
 class Geometry3D {
 	private var _data:Array<Float>;
+	private var _normals:Array<Float>;
+	private var _radial:Bool = false;
+
+	/** 首次光照上传时生成缺失法线。球体使用径向法线，普通三角形使用面法线。 */
+	public function normals():Array<Float> {
+		if (_normals != null) return _normals;
+		_normals = [];
+		for (triangle in 0...Std.int(vertexCount / 3)) {
+			var a:Int = triangle * 12;
+			var ax:Float = _data[a + 4] - _data[a], ay:Float = _data[a + 5] - _data[a + 1], az:Float = _data[a + 6] - _data[a + 2];
+			var bx:Float = _data[a + 8] - _data[a], by:Float = _data[a + 9] - _data[a + 1], bz:Float = _data[a + 10] - _data[a + 2];
+			for (c in 0...3) {
+				var i:Int = a + 4 * c;
+				var x:Float = _radial ? _data[i] : ay * bz - az * by;
+				var y:Float = _radial ? _data[i + 1] : az * bx - ax * bz;
+				var z:Float = _radial ? _data[i + 2] : ax * by - ay * bx;
+				var length:Float = Math.sqrt(x * x + y * y + z * z);
+				if (length < 1e-15) { z = 1; length = 1; }
+				_normals.push(x / length);
+				_normals.push(y / length);
+				_normals.push(z / length);
+			}
+		}
+		return _normals;
+	}
 	public var uvs(default, null):Array<Float>;
 	/** 每顶点四个关节索引和四个权重，上传和动画共享只读数据。 */
 	public var influences(default, null):Array<Float>;
 	public var vertexCount(default, null):Int;
 	public var bounds(default, null):Bounds3D;
 
-	public function new(vertices:Array<Float>, uvs:Array<Float> = null, influences:Array<Float> = null) {
+	public function new(vertices:Array<Float>, uvs:Array<Float> = null, influences:Array<Float> = null, normals:Array<Float> = null) {
 		if (vertices == null || vertices.length == 0 || vertices.length % 12 != 0)
 			throw "几何数据必须由完整三角形组成";
 		var minX:Float = vertices[0], maxX:Float = minX;
@@ -35,6 +60,8 @@ class Geometry3D {
 		vertexCount = Std.int(vertices.length / 4);
 		if (uvs != null && uvs.length != vertexCount * 2) throw "三维纹理坐标数量不匹配";
 		if (influences != null && influences.length > 0 && influences.length != vertexCount * 8) throw "关节权重数量不匹配";
+		if (normals != null && normals.length != vertexCount * 3) throw "三维法线数量不匹配";
+		_normals = normals;
 		this.uvs = uvs;
 		this.influences = influences != null && influences.length > 0 ? influences : null;
 	}
@@ -116,6 +143,8 @@ class Geometry3D {
 				}
 			}
 		}
-		return new Geometry3D(vertices);
+		var result:Geometry3D = new Geometry3D(vertices);
+		result._radial = true;
+		return result;
 	}
 }

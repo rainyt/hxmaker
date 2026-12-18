@@ -298,8 +298,10 @@ class Assets extends Future<Assets, Dynamic> {
 	private var _models:Map<String, ModelAsset>;
 
 	/** 加载自包含 GLB 2.0，图片解码与模型解析共用一次完成通知。 */
-	public function loadModel(path:String):Void {
-		pushFuture(new hx.core.ModelFuture(getNativePath(path), false));
+	public function loadModel(path:String, surfaceMaps:Bool = false):Void {
+		var future:hx.core.ModelFuture = new hx.core.ModelFuture(getNativePath(path), false);
+		future.surfaceMaps = surfaceMaps;
+		pushFuture(future);
 	}
 
 	/** 按不含扩展名的资源名取得共享模型。 */

@@ -12,6 +12,18 @@ class Scene3D {
 
 	/** 关闭后，改变场景内容时调用 requestRender。二维重绘仍会重画主场景。 */
 	public var autoRender:Bool = true;
+
+	/** 留空时沿用无光照直绘，不创建灯光、天空或阴影资源。 */
+	public var environment(default, set):hx.light.Environment3D;
+
+	private function set_environment(value:hx.light.Environment3D):hx.light.Environment3D {
+		if (value != environment) requestRender();
+		return environment = value;
+	}
+
+	/** 可选的世界空间粒子和拖尾。未绑定时不创建动态缓冲。 */
+	public var particles:hx.effect3d.ParticleSystem3D;
+
 	public var stats(default, null):RenderStats3D = new RenderStats3D();
 	/** 仅影响兼容的不透明蒙皮部件。切换后会请求重绘。 */
 	public var batchMode(default, set):BatchMode3D = MULTI_TEXTURE;
@@ -67,6 +79,8 @@ class Scene3D {
 		if (isDisposed) return;
 		isDisposed = true;
 		onUpdate = null;
+		particles = null;
+		environment = null;
 		_raycaster = null;
 		root.removeChildren();
 	}

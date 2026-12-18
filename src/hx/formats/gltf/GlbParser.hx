@@ -30,7 +30,7 @@ class GlbParser {
 	private var _cache:Map<Int, AccessorData> = [];
 	private var _textures:Array<GltfTextureData>;
 	private var _materials:Array<GltfMaterialData>;
-	private var _warnings:Array<String> = ["当前使用基础色和基础贴图，未启用 PBR 和动态光照。"];
+	private var _warnings:Array<String> = [];
 
 	private function new() {}
 
@@ -250,6 +250,7 @@ class GlbParser {
 			var textureIndex:Int = readMaterialTexture(pbr, "baseColorTexture");
 			var metallicRoughnessTexture:Int = readMaterialTexture(pbr, "metallicRoughnessTexture");
 			var normalTexture:Int = readMaterialTexture(material, "normalTexture");
+			if (normalTexture >= 0) warn("当前使用几何法线，未应用切线空间法线贴图。");
 			var occlusionTexture:Int = readMaterialTexture(material, "occlusionTexture");
 			var emissiveTexture:Int = readMaterialTexture(material, "emissiveTexture");
 			var normalScale:Float = number(field(material, "normalTexture"), "scale", 1);

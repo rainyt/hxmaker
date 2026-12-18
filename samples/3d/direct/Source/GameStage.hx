@@ -20,6 +20,7 @@ import hx.events.MouseEvent;
 import hx.filters.LabelStrokeFilter;
 import hx.geom.Rectangle;
 import hx.geometry3d.Geometry3D;
+import hx.render3d.BatchMode3D;
 import hx.render3d.RenderStats3D;
 
 /** 两个模型共用一份几何，近处的青色方块先提交。 */
@@ -34,6 +35,12 @@ class GameStage extends Stage {
 	private var _title:Label;
 	private var _hint:Label;
 	private var _indicator:Label;
+	private var _batchPanel:Box;
+	private var _batchModes:Array<BatchMode3D> = [OFF, MATERIAL, MULTI_TEXTURE];
+	private var _batchStats:Label;
+	private var _batchButtons:Array<Quad> = [];
+	private var _lastDraws:Int = -1;
+	private var _lastMeshes:Int = -1;
 	private var _lastSkin:String;
 	private var _gallery:GeometryGallery;
 	private var _robots:RobotGallery;
@@ -47,6 +54,14 @@ class GameStage extends Stage {
 	override public function onStageInit():Void {
 		super.onStageInit();
 		_scene = new Scene3D();
+		#if (js && html5 && !wechat)
+		var query:js.html.URLSearchParams = new js.html.URLSearchParams(js.Browser.window.location.search);
+		_scene.batchMode = switch (query.get("batch")) {
+			case "off": OFF;
+			case "material": MATERIAL;
+			default: MULTI_TEXTURE;
+		};
+		#end
 		_camera = new Camera3D();
 		_camera.z = 6.5;
 		_camera.fieldOfView = 45;
@@ -72,6 +87,7 @@ class GameStage extends Stage {
 		addChild(_title);
 		_indicator = label("", 0, 26, 15, 0x55ddc7);
 		addChild(_indicator);
+		createBatchPanel();
 		_hint = label(DEPTH_HINT, 24, 56, 15, 0xacc1df);
 		addChild(_hint);
 
@@ -113,15 +129,54 @@ class GameStage extends Stage {
 			_scene.requestRender();
 		});
 		_scene.addChild(_robots);
+		#if (js && html5 && !wechat)
+		if (query.get("skin") == "cpu") _robots.toggleSkin();
+		#end
 		showMode();
 		addEventListener(MouseEvent.MOUSE_DOWN, pickMesh);
 		addEventListener(Event.RESIZE, placeOverlay);
 		placeOverlay(null);
 	}
 
+	private function createBatchPanel():Void {
+		_batchPanel = new Box();
+		addChild(_batchPanel);
+		_batchStats = label("", 0, 0, 16, 0xf4f7fd);
+		_batchPanel.addChild(_batchStats);
+		var titles:Array<String> = ["关闭合批", "同材质", "多纹理"];
+		for (i in 0..._batchModes.length) {
+			var mode:BatchMode3D = _batchModes[i];
+			var buttonBox:Box = new Box();
+			buttonBox.x = 92 * i;
+			buttonBox.y = 32;
+			buttonBox.width = 88;
+			buttonBox.height = 32;
+			buttonBox.mouseClickEnabled = true;
+			buttonBox.mouseChildren = false;
+			var fill:Quad = new Quad(88, 32, 0x1e344c);
+			_batchButtons.push(fill);
+			buttonBox.background = fill;
+			buttonBox.addChild(label(titles[i], i == 0 ? 13 : 21, 5, 15, 0xffffff));
+			buttonBox.addEventListener(MouseEvent.CLICK, (_:MouseEvent) -> selectBatch(mode));
+			_batchPanel.addChild(buttonBox);
+		}
+		selectBatch(_scene.batchMode);
+	}
+
+	private function selectBatch(mode:BatchMode3D):Void {
+		_scene.batchMode = mode;
+		for (i in 0..._batchButtons.length) _batchButtons[i].data = _batchModes[i] == mode ? 0x117971 : 0x1e344c;
+	}
+
 	private function animate(dt:Float):Void {
 		if (_mode == 2) {
 			var stats:RenderStats3D = _scene.stats;
+			// 数值变化时才刷新标签，保持静态界面的批次缓存。
+			if (_lastDraws != stats.drawCalls || _lastMeshes != stats.visibleMeshes) {
+				_lastDraws = stats.drawCalls;
+				_lastMeshes = stats.visibleMeshes;
+				_batchStats.data = '3D 绘制  ${_lastMeshes} → ${_lastDraws} 次    节省 ${stats.savedDrawCalls} 次';
+			}
 			var skin:String = stats.lastError != null ? "渲染暂停" : stats.gpuSkinnedMeshes > 0 ? "GPU 蒙皮" :
 				stats.cpuSkinnedMeshes > 0 ? "CPU 蒙皮" : "";
 			if (skin != _lastSkin) {
@@ -160,6 +215,7 @@ class GameStage extends Stage {
 		if (_gallery != null) _gallery.visible = _mode == 1;
 		_robots.visible = _mode == 2;
 		_indicator.visible = _mode == 2;
+		_batchPanel.visible = _mode == 2;
 		_front.visible = _back.visible = _overlay.visible = _mode == 0;
 		_camera.orthographicHeight = 0;
 		_captions[1].data = _mode == 2 ? "切换动作" : "交换提交顺序";
@@ -239,7 +295,7 @@ class GameStage extends Stage {
 		var stats:RenderStats3D = _scene.stats;
 		if (_mode == 2) {
 			_status.data = stats.lastError != null ? stats.lastError :
-				'绘制 ${stats.drawCalls}    三角形 ${stats.triangles}    顶点缓冲 ${stats.vertexBuffers}    贴图 ${stats.textures}    GPU 蒙皮 ${stats.gpuSkinnedMeshes}    CPU 蒙皮 ${stats.cpuSkinnedMeshes}';
+				'绘制 ${stats.drawCalls}    多纹理批次 ${stats.multiTextureBatches}    三角形 ${stats.triangles}    顶点缓冲 ${stats.vertexBuffers}    贴图 ${stats.textures}    GPU 蒙皮 ${stats.gpuSkinnedMeshes}    CPU 蒙皮 ${stats.cpuSkinnedMeshes}';
 			return;
 		}
 		var summary:String = '帧 ${stats.frames}    绘制 ${stats.drawCalls}    三角形 ${stats.triangles}    顶点缓冲 ${stats.vertexBuffers}    深度 ${stats.depthBits} 位';
@@ -252,7 +308,9 @@ class GameStage extends Stage {
 	}
 
 	private function placeOverlay(event:Event):Void {
-		_indicator.x = stageWidth - 116;
+		_indicator.x = 304;
+		_batchPanel.x = stageWidth - 296;
+		_batchPanel.y = 18;
 		_overlay.x = Math.round((stageWidth - 150) / 2);
 		_overlay.y = Math.round((stageHeight - 30) / 2);
 		_controls.x = 24;

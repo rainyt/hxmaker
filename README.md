@@ -1,27 +1,45 @@
 # hxmaker
 A game engine that pursues fast development and rendering performance. It can freely implement game engine rendering backend, thereby enabling rendering to other engines.
 
-Spine JSON、二进制与分页图集加载说明见 [Spine 资源加载](docs/Spine资源加载.md)。
+The core engine logic is written in Haxe and decoupled from the rendering backend through `IEngine`. The OpenFL backend is provided by the separate [hxmaker-openfl](https://github.com/rainyt/hxmaker-openfl) library.
+
+# Documentation
+- [Documentation Index](doc/index.md)
+- [XML UI 布局编写规范](doc/ui-system.md) — XML UI layout specification
+- [TimelineAnimate 关键帧动画](doc/timeline-animate-design.md) — keyframe timeline animation
+- [FinderView](doc/finder-view.md) — Finder-style resource browser
+- [Tree](doc/tree.md) — VSCode explorer style tree view
+- [Scroll and ListView](doc/scroll-and-list.md) — scrolling and list views
+- [Animation](doc/animation.md) — MovieClip, Spine, Particle
+- [Assets](doc/assets.md) — asynchronous resource loading
+- [Spine 资源加载](docs/Spine资源加载.md) — Spine JSON, binary and multi-page atlas loading
+- [ASTC 纹理](docs/ASTC.md) — build-time ASTC compressed textures
+- [Tab 焦点切换](docs/Tab焦点切换.md) — Tab focus navigation
+- [通用右键菜单](docs/通用右键菜单.md) — generic context menu
+- [面包屑导航栏](docs/面包屑导航栏.md) — breadcrumb navigation bar
+- [输入框溢出处理](docs/input-label-overflow.md) — InputLabel overflow handling
 
 # Stats
 At present, the game engine is still under development and cannot be fully put into use.
 
 # What can be batched
-All common display objects (see the list below) and BlendMode.ADD can be automatically batched.
+All common display objects (see the list below) using `BlendMode.NORMAL` or `BlendMode.ADD` can be automatically batched. Components that require masking (`Scroll`, `ListView`, `Tree`, `FinderView`, `BreadcrumbBar`) and `ContextMenu` (which hosts a scroll viewport), as well as `CustomDisplayObject`, cannot be auto-batched and each consume their own DrawCall.
 
 # Support
 | Feature | Description | Status | Auto-batch |
 --- | --- | --- | ---
 | hx.display.DisplayObject | Base class for all display objects | ✅ | / |
 | hx.display.DisplayObjectContainer | Container class that can hold multiple display objects | ✅ | / |
-| hx.display.Image | Image for rendering 2D game graphics, auto-batched, supports nine-slice rendering | ✅ | ✅ |
-| hx.display.Label | Text for rendering text | ✅ | ✅ |
-| hx.display.Button | Button, a regular button | ✅ | ✅ |
+| hx.display.Image | Image for rendering 2D game graphics, auto-batched, supports nine-slice rendering, repeat tiling and flipping | ✅ | ✅ |
+| hx.display.Label | Text for rendering text, supports rich text ranges, stroke, alignment, wordWrap and offscreen text measurement | ✅ | ✅ |
+| hx.display.Button | Button, a regular button, supports custom button audio | ✅ | ✅ |
+| hx.display.BreadcrumbBar | Single-line breadcrumb navigation with path folding, hidden-level menu and XML support, clipped by a mask | ✅ | ❌ |
+| hx.display.ContextMenu | Generic context menu; entries are ordinary display objects, hosted by the stage's scroll overlay. Works with ContextMenuItem and ContextMenuSeparator | ✅ | ❌ |
 | hx.display.Sprite | Container for combining other objects | ✅ | ✅ |
 | hx.display.Quad | Rectangle display object | ✅ | ✅ |
-| hx.display.Graphics | Vector graphics | ✅ | ✅ |
-| hx.display.Spine | Spine animation | ✅ | ✅ |
-| hx.display.SpineSprite | Spine animation sprite, support solt binds. | ✅ | ✅ |
+| hx.display.Graphics | Vector graphics, supports line segments, circles, filled/stroked paths (GraphicsPath) and XML graphics | ✅ | ✅ |
+| hx.display.Spine | Spine animation, supports JSON and binary skeleton data, multi-page atlas and slot binding | ✅ | ✅ |
+| hx.display.SpineSprite | Spine animation sprite, support slot binds | ✅ | ✅ |
 | hx.display.Scene | Scene for managing objects | ✅ | ✅ |
 | hx.display.UILoadScene | Scene that automatically loads UI resources, mostly used for opening interfaces | ✅ | ✅ |
 | hx.display.MovieClip | Animation clip for playing frame animations | ✅ | ✅ |
@@ -29,27 +47,37 @@ All common display objects (see the list below) and BlendMode.ADD can be automat
 | hx.display.Box | Virtual box, the width/height of this container does not affect child containers | ✅ | ✅ |
 | hx.display.VBox | Vertically laid out virtual box | ✅ | ✅ |
 | hx.display.HBox | Horizontally laid out virtual box | ✅ | ✅ |
+| hx.display.FlowBox | Flow layout container that wraps items automatically | ✅ | ✅ |
+| hx.display.Stack | Stack container, shows only one child at a time (by `currentId` / `currentIndex`) | ✅ | ✅ |
+| hx.display.Splitter | Draggable splitter bar for resizing panels | ✅ | ✅ |
+| hx.display.SplitterBox | Split container using `SplitterLayout`, mixes panels and `Splitter` bars (VSCode-style drag splitting) | ✅ | ✅ |
 | hx.display.Scroll | Scroll container for implementing scrolling, requires masking so drawcall is consumed | ✅ | ❌ |
 | hx.display.BitmapLabel | Bitmap texture support | ✅ | ✅ |
-| hx.display.ListView | List view for implementing lists, requires masking so drawcall is consumed | ✅ | ❌ |
+| hx.display.ListView | List view for implementing lists, supports fixed-size virtual layouts, requires masking so drawcall is consumed | ✅ | ❌ |
 | hx.display.Tree | Tree list view (VSCode explorer style) with virtual list support, requires masking so drawcall is consumed | ✅ | ❌ |
 | hx.display.FinderView | Finder-style resource browser list with folder navigation (double-click to enter), shares the TreeItem data model with Tree, requires masking so drawcall is consumed | ✅ | ❌ |
 | hx.display.CustomDisplayObject | Custom display object, using it for rendering will definitely produce 1 draw | ✅ | ❌ |
-| hx.display.Stage | Game engine stage | ✅ | ✅ |
+| hx.display.Stage | Game engine stage, supports Tab focus fallback | ✅ | ✅ |
 | hx.display.BoxContainer | Base container class for box-based layouts | ✅ | ✅ |
 | hx.display.BaseScrollBar | Base class for scroll bars | ✅ | ✅ |
 | hx.display.VScrollBar | Vertical scroll bar | ✅ | ✅ |
-| hx.display.InputLabel | Input text field | ✅ | ✅ |
+| hx.display.InputLabel | Input text field, supports placeholder, password mode, centered/overflow handling and Tab focus switching | ✅ | ✅ |
+| hx.display.VirtualTouchKey | Virtual touch key for simulating movement / direction input on mobile | ✅ | ✅ |
 | hx.display.ItemRenderer | Base item renderer for lists | ✅ | ✅ |
 | hx.display.TreeItem | Tree data node for Tree | ✅ | ✅ |
 | hx.display.TreeItemRenderer | Default item renderer for Tree | ✅ | ✅ |
 | hx.display.FinderItemRenderer | Default item renderer for FinderView | ✅ | ✅ |
 | hx.display.DefaultItemRenderer | Default item renderer for ListView | ✅ | ✅ |
 | hx.display.ImageLoader | Image loader component | ✅ | ✅ |
-| hx.display.Particle | Particle system | ✅ | ✅ |
-| hx.events.MouseEvent | Mouse events | ✅ | / |
-| hx.events.KeyboardEvent | Keyboard events | ✅ | / |
-| hx.assets.Assets | Resource loader, supports loading of common resource formats such as images, audio, sprite sheets, XML, JSON, etc. | ✅ | / |
+| hx.display.Particle | Particle system, supports XML/JSON configs, color/scale/rotation/velocity/gravity/acceleration/tangential forces, dynamic emit points and circular emit areas | ✅ | ✅ |
+| hx.display.ArrayCollection | Observable array collection with change events | ✅ | / |
+| hx.events.MouseEvent | Mouse events (click, double click, long click, right click, over/out, select) | ✅ | / |
+| hx.events.KeyboardEvent | Keyboard events, multi-key and Shift/Ctrl combinations | ✅ | / |
+| hx.events.TouchEvent | Touch events and VirtualTouchKey virtual keys | ✅ | / |
+| hx.assets.Assets | Resource loader, supports loading of common resource formats such as images, audio, sprite sheets, XML, JSON, fnt, zip, particle configs and ASTC textures | ✅ | / |
+| hx.assets.AssetsBundle | Asset bundle loader with nested loading, remote loading and reference counting | ✅ | / |
+| hx.timeline.TimelineAnimate | Keyframe animation timeline driven by engine clock, supports XML `<timeline>` or Haxe data | ✅ | / |
+| hx.filters.RenderFilter | Base class for render filters (`display.filters`) | ✅ | / |
 
 # Layout Support
 | Layout | Name | Description |
@@ -58,6 +86,42 @@ All common display objects (see the list below) and BlendMode.ADD can be automat
 | hx.layout.HorizontalLayout | Horizontal Layout | Horizontal layout |
 | hx.layout.VerticalLayout | Vertical Layout | Vertical layout |
 | hx.layout.AnchorLayout | Anchor Layout | Objects can be positioned according to the properties of `left`, `right`, `top`, `bottom`, `horizontalCenter`, `verticalCenter` |
+| hx.layout.SplitterLayout | Splitter Layout | Mixed panels and `Splitter` bars; panels use fixed size, percentage or share remaining space; drag behavior matches VSCode split panes |
+| hx.layout.VirtualVerticalLayout | Virtual Vertical Layout | Fixed-slot vertical virtual list layout for large `ListView` data, uses a spacer to support content size |
+| hx.layout.VirtualHorizontalLayout | Virtual Horizontal Layout | Fixed-slot horizontal virtual list layout for large `ListView` data |
+| hx.layout.VirtualFlowLayout | Virtual Flow Layout | Fixed-cell grid/flow layout driven by data index, for large grid lists |
+
+# Animation
+| Feature | Description |
+--- | ---
+| hx.timeline.TimelineAnimate | Keyframe timeline animation in `hx.timeline`. Driven by the engine timer (`hx.utils.Timer.run(dt)`). XML format: `<timeline>` with `<track target property>` and `<key frame value tween ease>`, supports `fps`, `endFrame`, `auto`, `playTimes`, `direction`, `yoyo`; `tween="linear"` interpolates, `hold` steps; easing whitelist includes Linear, Quad, Cubic, Quart, Quint, Expo, Back, Bounce, Elastic and Sine. API: `play`, `pause`, `resume`, `stop`, `replay`, `gotoAndStop`, `gotoAndPlay`, `sample`, `dispose`. Properties: `x y width height scaleX scaleY rotation alpha left right top bottom centerX centerY` |
+| hx.display.MovieClip | Frame animation with frame duration, per-frame sound and complete events |
+| hx.display.Spine / SpineSprite | Spine skeleton animation (JSON or binary `haxe.io.Bytes`), multi-page atlas via `SpineTextureAtlasFuture`, slot binding (bindSlot/unbindSlot/clearAllBindSlots) and complete events |
+| hx.display.Particle | Particle system configurable via XML or JSON, supports time/duration, start/stop, emit modes and dynamic emit points |
+| hx.ui.UIAnimate / UIAnimateGroup | UI transition animations from XML |
+
+# UI System
+- XML-driven UI: `hx.macro.UIBuilder`, `hx.ui.UIManager`, `hx.ui.UIAssets` and `UIMoudle` build interfaces with compile-time type-safe bindings, styles, and temporary styles. See [XML UI 布局编写规范](doc/ui-system.md).
+- Components: `Button`, `Scroll` (iOS-like elastic scrolling, `vScrollBar` / `hScrollBar`, `autoVisible`, mouse wheel), `ListView` (virtual list, right-click selection, `selectedIndex` / `selectedItem`), `Tree` (VSCode explorer style, virtual list, Shift+Ctrl multi-select), `FinderView`, `BreadcrumbBar`, `ContextMenu` (with `ContextMenuContext`, events OPENING/OPENED/CLOSED), `Splitter` / `SplitterBox`, `Stack`, `FlowBox`, `InputLabel`, `ImageLoader`, `TimelineAnimate`.
+- Context menu usage: set `display.contextMenu = menu`, or call `menu.show(owner, stageX, stageY, target)`. See [通用右键菜单](docs/通用右键菜单.md).
+- Breadcrumb bar: set `items:Array<BreadcrumbItem>` and listen to `BreadcrumbBar.NAVIGATE`. See [面包屑导航栏](docs/面包屑导航栏.md).
+
+# Input and Focus
+- `InputLabel`: placeholder, password mode (`displayAsPassword`), centered text, single-line/multi-line overflow with internal `maskRect` scrolling (see [输入框溢出处理](docs/input-label-overflow.md)).
+- Tab focus switching: display objects implementing `hx.display.ITabFocusable` (`tabEnabled`, `tabIndex`, `focus()`) participate in stage Tab / Shift+Tab navigation. `InputLabel` enables it by default; `Stage.tabFocusFallback` toggles fallback to first/last candidate. See [Tab 焦点切换](docs/Tab焦点切换.md).
+
+# Compressed Textures (ASTC)
+- Build-time ASTC encoding via `hx.marco.ASTCMarco.build("Assets", "assets", options)` with `hx-astcenc` and `--define hx_astcenc`. Supports `block`, `quality`, `alphaPremultiply`, optional `zlib` lossless compression, caching and `verifyHashes`.
+- CLI support: `haxelib run hxmaker build openfl <targets...>` and `haxelib run hxmaker prepare openfl <targets...>`.
+- Runtime `Assets` loads `.astc` resources transparently without code changes. See [ASTC 纹理](docs/ASTC.md).
+
+# Audio
+- `hx.utils.SoundManager`: BGM / sound effect management (`isMusic`), `SoundTransform`, async URL playback, loop channel tracking, and start volume/pan passed to the backend before playback starts.
+
+# Debugging
+- `hx.display.FPS`: draws drawCall, vertex count, CPU usage and memory stats.
+- `hx.display.EchoDebug` (with `-D echo`) and `hx.display.DifferDebug` (with `-D differ`): collision shape debugging.
+- `hx.utils.ContextStats`: render statistics (blend mode, graphic render count, time task count).
 
 # BlendMode Support
 | BlendMode | Support Status | Description |
@@ -78,7 +142,6 @@ All common display objects (see the list below) and BlendMode.ADD can be automat
 | Hardlight | ✅ | Adjusts each pixel's color based on the darkness of the display object. If the display object is lighter than 50% gray, it lightens; if darker, it darkens. |
 | Overlay | ✅ | Adjusts each pixel's color based on the darkness of the background. If the background is lighter than 50% gray, it lightens; if darker, it darkens. |
 
-
 # Underlying Engine Support
 | Engine | Support Status | Multi-texture Rendering |
 | --- | --- | ---
@@ -86,6 +149,18 @@ All common display objects (see the list below) and BlendMode.ADD can be automat
 
 # Multi-texture Rendering
 This game engine can render with multiple textures, reducing a large number of drawcall invocations.
+
+# Platform Support
+Conditional compilation in `platforms.xml` supports multiple Chinese mini-game platforms: WeChat, QQ, Baidu, Bilibili, OPPO, Huawei, VIVO, Xiaomi, Meizu, etc.
+
+# CLI
+`run.n` provides the `hxmaker` command-line tool:
+
+```bash
+haxelib run hxmaker create openfl <projectName>
+haxelib run hxmaker build openfl <targets...>
+haxelib run hxmaker prepare openfl <targets...>
+```
 
 ---
 

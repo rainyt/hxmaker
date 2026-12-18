@@ -1,25 +1,44 @@
 # hxmaker
 一个追求快速开发、渲染性能的游戏引擎。它可以自由实现游戏引擎渲染后端，从而实现渲染到其他引擎上。
 
+核心引擎逻辑使用 Haxe 编写，通过 `IEngine` 接口与渲染后端解耦，OpenFL 后端由独立的 [hxmaker-openfl](https://github.com/rainyt/hxmaker-openfl) 库提供。
+
+# 文档
+- [文档索引](doc/index.md)
+- [XML UI 布局编写规范](doc/ui-system.md)
+- [TimelineAnimate 关键帧动画](doc/timeline-animate-design.md)
+- [FinderView](doc/finder-view.md)
+- [Tree](doc/tree.md)
+- [Scroll 与 ListView](doc/scroll-and-list.md)
+- [动画系统](doc/animation.md)
+- [资源加载](doc/assets.md)
+- [Spine 资源加载](docs/Spine资源加载.md) — Spine JSON、二进制与分页图集加载
+- [ASTC 纹理](docs/ASTC.md) — 构建期 ASTC 压缩纹理
+- [Tab 焦点切换](docs/Tab焦点切换.md)
+- [通用右键菜单](docs/通用右键菜单.md)
+- [面包屑导航栏](docs/面包屑导航栏.md)
+- [输入框溢出处理](docs/input-label-overflow.md)
+
 # 状态
 目前游戏引擎仍处于开发阶段，无法完全投入使用。
 
 # 什么内容可以进行批处理
-所有常用的显示对象（请参阅下面的列表），以及BlendMode.ADD混合模式也可以进行自动合批处理。
+使用 `BlendMode.NORMAL` 或 `BlendMode.ADD` 的常用显示对象（请参阅下面的列表）都可以进行自动合批处理。需要遮罩的组件（`Scroll`、`ListView`、`Tree`、`FinderView`、`BreadcrumbBar`）、内部使用滚动视口的 `ContextMenu`，以及 `CustomDisplayObject` 不能被自动合批，会各自产生独立 DrawCall。
 
 # 支持
 | 功能 | 描述 | 状态 | 自动合批 |
 --- | --- | --- | ---
 | hx.display.DisplayObject | 所有显示对象的基类 | ✅ | / |
 | hx.display.DisplayObjectContainer | 可容纳多个显示对象的容器类 | ✅ | / |
-| hx.display.Image | 图片，用于渲染游戏2D画面，自动批处理实现，支持九宫格图渲染 | ✅ | ✅ |
-| hx.display.Label | 文本，用于渲染文字 | ✅ | ✅ |
-| hx.display.Button | 按钮，普通的按钮 | ✅ | ✅ |
-| hx.display.BreadcrumbBar | [面包屑导航栏](docs/面包屑导航栏.md)，支持路径折叠、隐藏层级菜单与 XML，使用遮罩裁剪 | ✅ | ❌ |
+| hx.display.Image | 图片，用于渲染游戏2D画面，自动批处理实现，支持九宫格渲染、repeat 平铺与翻转 | ✅ | ✅ |
+| hx.display.Label | 文本，用于渲染文字，支持富文本范围、描边、对齐、wordWrap 与离屏测量 | ✅ | ✅ |
+| hx.display.Button | 按钮，普通的按钮，支持自定义按钮音频 | ✅ | ✅ |
+| hx.display.BreadcrumbBar | [面包屑导航栏](docs/面包屑导航栏.md)，单行路径导航，支持路径折叠、隐藏层级菜单与 XML，使用遮罩裁剪 | ✅ | ❌ |
+| hx.display.ContextMenu | 通用右键菜单，条目为普通显示对象，由舞台滚动浮层承载；配合 ContextMenuItem 与 ContextMenuSeparator 使用 | ✅ | ❌ |
 | hx.display.Sprite | 容器，用于组合其他对象 | ✅ | ✅ |
 | hx.display.Quad | 矩形显示对象 | ✅ | ✅ |
-| hx.display.Graphics | 矢量图形 | ✅ | ✅ |
-| hx.display.Spine | Spine动画 | ✅ | ✅ |
+| hx.display.Graphics | 矢量图形，支持线段、圆、填充/描边路径（GraphicsPath）与 XML 图形 | ✅ | ✅ |
+| hx.display.Spine | Spine 动画，支持 JSON 与二进制骨骼数据、分页图集与插槽绑定 | ✅ | ✅ |
 | hx.display.SpineSprite | Spine动画精灵，支持插槽绑定 | ✅ | ✅ |
 | hx.display.Scene | 场景，用于管理对象 | ✅ | ✅ |
 | hx.display.UILoadScene | 自动加载UI资源的场景，大多数用于界面打开使用 | ✅ | ✅ |
@@ -28,25 +47,37 @@
 | hx.display.Box | 虚拟盒子，该容器的width/height均不会影响到子容器 | ✅ | ✅ |
 | hx.display.VBox | 竖向布局的虚拟盒子 | ✅ | ✅ |
 | hx.display.HBox | 横向布局的虚拟盒子 | ✅ | ✅ |
+| hx.display.FlowBox | 流布局容器，自动换行排列子对象 | ✅ | ✅ |
+| hx.display.Stack | 切换显示对象的容器，同一时间只显示一个子对象（通过 `currentId` / `currentIndex`） | ✅ | ✅ |
+| hx.display.Splitter | 分割条，可拖动调整面板尺寸 | ✅ | ✅ |
+| hx.display.SplitterBox | 内部使用 `SplitterLayout` 排布的面板与分割条混排容器，拖动效果类似 VSCode 拖拽分栏 | ✅ | ✅ |
 | hx.display.Scroll | 滚动容器，用于实现滚动，需要遮罩因此需要消耗drawcall | ✅ | ❌ |
 | hx.display.BitmapLabel | 位图纹理支持 | ✅ | ✅ |
-| hx.display.ListView | 列表视图，用于实现列表，需要遮罩因此需要消耗drawcall | ✅ | ❌ |
+| hx.display.ListView | 列表视图，用于实现列表，支持固定尺寸虚拟布局，需要遮罩因此需要消耗drawcall | ✅ | ❌ |
 | hx.display.Tree | 树形列表，类似VSCode资源管理器，支持虚拟列表，需要遮罩因此需要消耗drawcall | ✅ | ❌ |
+| hx.display.FinderView | Finder 风格资源浏览器列表，支持文件夹导航（双击进入），与 Tree 共享 TreeItem 数据模型，需要遮罩因此需要消耗drawcall | ✅ | ❌ |
 | hx.display.CustomDisplayObject | 自定义显示对象，使用它进行渲染必然会产生1次绘制 | ✅ | ❌ |
-| hx.display.Stage | 游戏引擎舞台 | ✅ | ✅ |
+| hx.display.Stage | 游戏引擎舞台，支持 Tab 焦点回退开关 | ✅ | ✅ |
 | hx.display.BoxContainer | 基于box布局的基础容器类 | ✅ | ✅ |
 | hx.display.BaseScrollBar | 滚动条的基类 | ✅ | ✅ |
 | hx.display.VScrollBar | 垂直滚动条 | ✅ | ✅ |
-| hx.display.InputLabel | 输入文本框 | ✅ | ✅ |
+| hx.display.InputLabel | 输入文本框，支持 placeholder、密码模式、居中与溢出处理、Tab 焦点切换 | ✅ | ✅ |
+| hx.display.VirtualTouchKey | 虚拟移动按键，用于在手机上模拟移动、方向等操作 | ✅ | ✅ |
 | hx.display.ItemRenderer | 列表的基础项渲染器 | ✅ | ✅ |
 | hx.display.TreeItem | Tree的树数据节点 | ✅ | ✅ |
 | hx.display.TreeItemRenderer | Tree的默认行渲染器 | ✅ | ✅ |
+| hx.display.FinderItemRenderer | FinderView 的默认行渲染器 | ✅ | ✅ |
 | hx.display.DefaultItemRenderer | ListView的默认项渲染器 | ✅ | ✅ |
 | hx.display.ImageLoader | 图片加载组件 | ✅ | ✅ |
-| hx.display.Particle | 粒子系统 | ✅ | ✅ |
-| hx.events.MouseEvent | 鼠标事件 | ✅ | / |
-| hx.events.KeyboardEvent | 键盘事件 | ✅ | / |
-| hx.assets.Assets | 资源加载器，支持图片、音频、精灵图、XML、JSON等常见资源格式加载 | ✅ | / |
+| hx.display.Particle | 粒子系统，支持 XML/JSON 配置、颜色/缩放/旋转/速度/重力/加速力/切线力、动态发射点与圆形发射区域 | ✅ | ✅ |
+| hx.display.ArrayCollection | 数组集合，元素变化时自动分发事件 | ✅ | / |
+| hx.events.MouseEvent | 鼠标事件（单击、双击、长按、右键、移入移出、选中） | ✅ | / |
+| hx.events.KeyboardEvent | 键盘事件，支持多按键与 Shift/Ctrl 组合键 | ✅ | / |
+| hx.events.TouchEvent | 触摸事件与 VirtualTouchKey 虚拟按键 | ✅ | / |
+| hx.assets.Assets | 资源加载器，支持图片、音频、精灵图、XML、JSON、fnt、zip、粒子配置与 ASTC 纹理等常见资源格式加载 | ✅ | / |
+| hx.assets.AssetsBundle | 资源包加载器，支持嵌套加载、远程地址加载与引用计数 | ✅ | / |
+| hx.timeline.TimelineAnimate | 关键帧动画时间轴，由引擎时钟驱动，支持 XML `<timeline>` 与 Haxe 数据构造 | ✅ | / |
+| hx.filters.RenderFilter | 渲染滤镜基类（`display.filters`） | ✅ | / |
 
 # 布局支持
 | 布局 | 名称 | 描述 |
@@ -54,7 +85,43 @@
 | hx.layout.FlowLayout | 流式布局 | 可通过`hx.display.Box`虚拟盒子配合布局实现流式布局 |
 | hx.layout.HorizontalLayout | 水平布局 | 水平布局 |
 | hx.layout.VerticalLayout | 垂直布局 | 垂直布局 |
-| hx.layout.AnchorLayout | 锚点布局 | 可根据`left`、`right`、`top`、`bottom`、`horizontalCenter`、`verticalCenter`属性来设置对象的位置 | 
+| hx.layout.AnchorLayout | 锚点布局 | 可根据`left`、`right`、`top`、`bottom`、`horizontalCenter`、`verticalCenter`属性来设置对象的位置 |
+| hx.layout.SplitterLayout | 分割布局 | 面板与 `Splitter` 分割条混排；面板支持固定尺寸、百分比或均分剩余空间；拖动行为与 VSCode 拖拽分栏一致 |
+| hx.layout.VirtualVerticalLayout | 虚拟纵向布局 | 固定槽位的纵向虚拟列表布局，配合 `spacer` 支撑内容尺寸，适用于大数据量 `ListView` |
+| hx.layout.VirtualHorizontalLayout | 虚拟横向布局 | 固定槽位的横向虚拟列表布局，适用于大数据量 `ListView` |
+| hx.layout.VirtualFlowLayout | 虚拟流式布局 | 固定单元格的网格/流式虚拟布局，Item 位置只与数据索引有关 |
+
+# 动画
+| 功能 | 描述 |
+--- | ---
+| hx.timeline.TimelineAnimate | `hx.timeline` 中的关键帧动画时间轴，通过引擎秒级时钟 `hx.utils.Timer.run(dt)` 驱动。XML 格式：`<timeline>` 下使用 `<track target property>` 与 `<key frame value tween ease>`，支持 `fps`、`endFrame`、`auto`、`playTimes`、`direction`、`yoyo`；`tween="linear"` 开启补间，`hold` 或省略为保持；缓动白名单包含 Linear、Quad、Cubic、Quart、Quint、Expo、Back、Bounce、Elastic、Sine。接口：`play`、`pause`、`resume`、`stop`、`replay`、`gotoAndStop`、`gotoAndPlay`、`sample`、`dispose`。可动画属性：`x y width height scaleX scaleY rotation alpha left right top bottom centerX centerY` |
+| hx.display.MovieClip | 帧动画，支持帧持续时间、帧音效与播放完成事件 |
+| hx.display.Spine / SpineSprite | Spine 骨骼动画（JSON 或二进制 `haxe.io.Bytes`），支持通过 `SpineTextureAtlasFuture` 加载分页图集、插槽绑定（bindSlot/unbindSlot/clearAllBindSlots）与播放完成事件 |
+| hx.display.Particle | 粒子系统，支持 XML 或 JSON 配置，支持 time/duration、start/stop、发射模式与动态发射点 |
+| hx.ui.UIAnimate / UIAnimateGroup | XML 声明的界面过渡动画 |
+
+# UI 系统
+- XML 驱动 UI：`hx.macro.UIBuilder`、`hx.ui.UIManager`、`hx.ui.UIAssets` 与 `UIMoudle`，支持编译时类型安全绑定、样式与临时样式。详见 [XML UI 布局编写规范](doc/ui-system.md)。
+- 组件：`Button`、`Scroll`（类 iOS 弹性滚动、`vScrollBar` / `hScrollBar`、`autoVisible`、滚轮）、`ListView`（虚拟列表、右键选择、`selectedIndex` / `selectedItem`）、`Tree`（VSCode 资源管理器风格、虚拟列表、Shift+Ctrl 多选）、`FinderView`、`BreadcrumbBar`、`ContextMenu`（配合 `ContextMenuContext`，事件 OPENING/OPENED/CLOSED）、`Splitter` / `SplitterBox`、`Stack`、`FlowBox`、`InputLabel`、`ImageLoader`、`TimelineAnimate`。
+- 右键菜单：设置 `display.contextMenu = menu`，或调用 `menu.show(owner, stageX, stageY, target)`。详见 [通用右键菜单](docs/通用右键菜单.md)。
+- 面包屑导航：设置 `items:Array<BreadcrumbItem>` 并监听 `BreadcrumbBar.NAVIGATE`。详见 [面包屑导航栏](docs/面包屑导航栏.md)。
+
+# 输入与焦点
+- `InputLabel`：placeholder、密码模式（`displayAsPassword`）、文本居中、单行/多行溢出及内部 `maskRect` 滚动（详见 [输入框溢出处理](docs/input-label-overflow.md)）。
+- Tab 焦点切换：实现 `hx.display.ITabFocusable`（`tabEnabled`、`tabIndex`、`focus()`）的显示对象可参与舞台 Tab / Shift+Tab 切换。`InputLabel` 默认启用；`Stage.tabFocusFallback` 控制无有效起点时是否回退到首/尾候选。详见 [Tab 焦点切换](docs/Tab焦点切换.md)。
+
+# 压缩纹理（ASTC）
+- 构建期通过 `hx.marco.ASTCMarco.build("Assets", "assets", options)` 配合 `hx-astcenc` 与 `--define hx_astcenc` 将 PNG 编码为 ASTC。支持 `block`、`quality`、`alphaPremultiply`、可选 `zlib` 无损压缩、缓存与 `verifyHashes` 深度校验。
+- 命令行支持：`haxelib run hxmaker build openfl <targets...>` 与 `haxelib run hxmaker prepare openfl <targets...>`。
+- 运行时 `Assets` 自动识别并加载 `.astc` 资源，无需修改业务代码。详见 [ASTC 纹理](docs/ASTC.md)。
+
+# 音频
+- `hx.utils.SoundManager`：BGM / 音效管理（`isMusic`）、`SoundTransform`、异步地址播放、循环声道跟踪，并在起播前将本次音量与声像传给后端。
+
+# 调试
+- `hx.display.FPS`：绘制 drawCall、顶点数量、CPU 使用率与内存等运行状态。
+- `hx.display.EchoDebug`（`-D echo`）与 `hx.display.DifferDebug`（`-D differ`）：碰撞体调试渲染。
+- `hx.utils.ContextStats`：渲染统计（混合模式、图形渲染次数、定时任务数量）。
 
 # 混合模式支持
 | 混合模式 | 支持状态 | 描述 |
@@ -82,6 +149,18 @@
 
 # 多纹理渲染
 该游戏引擎可以多纹理渲染，减少大量的drawcall调用。
+
+# 平台支持
+通过 `platforms.xml` 条件编译支持多个中国小游戏平台：微信、QQ、百度、B站、OPPO、华为、VIVO、小米、魅族等。
+
+# CLI 工具
+`run.n` 提供 `hxmaker` 命令行工具：
+
+```bash
+haxelib run hxmaker create openfl <projectName>
+haxelib run hxmaker build openfl <targets...>
+haxelib run hxmaker prepare openfl <targets...>
+```
 
 ---
 

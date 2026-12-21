@@ -26,6 +26,7 @@ class BenchmarkWorld {
 	public var config(default, null):CaseConfig;
 	public var animationMs(default, null):Float = 0;
 	public var cycles(default, null):Int = 0;
+	public var route(default, null):RegionRoute;
 	public var recycling:Bool = false;
 	public var emptyPhase(default, null):Bool = false;
 	private var _camera:Camera3D = new Camera3D();
@@ -61,12 +62,21 @@ class BenchmarkWorld {
 			_overlay = null;
 			_cursor = null;
 		}
+		route = null;
+		scene.gpuCache = null;
 		_repeated = null;
 		scene.particles = null;
 		scene.environment = null;
 	}
 
+	public function rebind():Void {
+		Hxmaker.setScene3D(null);
+		Hxmaker.setScene3D(scene, _camera);
+	}
+
 	public function configure(value:CaseConfig):Void {
+		// 跨区对照在预热前重建设备缓存，防止上一组的闲置对象进入下一组。
+		if (route != null || value.kind == "zones") rebind();
 		clear();
 		config = value;
 		_elapsed = 0;
@@ -110,7 +120,10 @@ class BenchmarkWorld {
 			env.addLight(fill);
 			scene.environment = env;
 		}
-		if (actors) {
+		if (value.kind == "zones") {
+			route = new RegionRoute(scene, _camera, value);
+			addOverlay();
+		} else if (actors) {
 			if (value.kind != "cycle") {
 				var floor:Mesh3D = new Mesh3D(Geometry3D.plane(height * 4, height * 6), 0x293a4c);
 				floor.rotationX = -90;
@@ -155,6 +168,12 @@ class BenchmarkWorld {
 		_overlay = new Box();
 		_overlay.maskRect = new Rectangle(0, 0, 960, 540);
 		_stage.addChild(_overlay);
+		if (route != null) {
+			var panel:Quad = new Quad(960, 96, 0x071421);
+			panel.y = 444;
+			panel.alpha = 0.87;
+			_overlay.addChild(panel);
+		}
 		for (i in 0...128) {
 			var q:Quad = new Quad(5, 8 + i % 6 * 2, _colors[i % 6]);
 			q.x = 32 + i * 7;
@@ -162,6 +181,7 @@ class BenchmarkWorld {
 			_overlay.addChild(q);
 		}
 		_cursor = new Quad(5, 28, 0xfaffff);
+		_cursor.x = 32;
 		_cursor.y = 490;
 		_overlay.addChild(_cursor);
 		var label:Label = new Label("二维界面  /  128 个色块与遮罩", new TextFormat(null, 16, 0xffffff));
@@ -185,6 +205,7 @@ class BenchmarkWorld {
 	private function update(dt:Float):Void {
 		if (config == null) return;
 		_elapsed += dt;
+		if (route != null) route.update();
 		if (recycling) {
 			_cycleFrame++;
 			if (_cycleFrame == 4) {

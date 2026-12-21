@@ -11,12 +11,18 @@ import js.html.SelectElement;
 /** DOM 与趋势图限频刷新，三维帧回调只写入固定长度的环形记录。 */
 class Panel {
 	private static inline var SIZE:Int = 120;
-	private var _rows:Array<Array<Float>> = [for (_ in 0...SIZE) [for (_ in 0...14) 0.0]];
+	private var _rows:Array<Array<Float>> = [for (_ in 0...SIZE) [for (_ in 0...16) 0.0]];
 	private var _next:Int = 0;
 	private var _length:Int = 0;
 	private var _chart:CanvasElement;
 	private var _last:RenderStats3D;
 	private var _ui:Int = 0;
+	private var _created:Int = 0;
+	private var _released:Int = 0;
+	private var _reuploads:Int = 0;
+	private var _evicted:Int = 0;
+	private var _route:String = "";
+	private var _budget:Float = -1;
 	private var _lastGpu:Int = -1;
 	private var _ms:Array<String> = ["更新 CPU","　其中动画","渲染 CPU","　队列与裁剪","　主场景提交","　阴影提交","　天空与特效","　状态保护","GPU 三维绘制"];
 
@@ -39,6 +45,7 @@ class Panel {
 	public function new() {
 		_chart = cast el("chart");
 		for (i in 0...Cases.kinds.length) option("kind", Cases.kinds[i], Cases.names[i]);
+		_ms.push("　资源回收与计量");
 		rows("timings", _ms);
 		rows("draw", ["主场景 / 阴影","天空 / 粒子 / 泛光","合批节省 / 多纹理批次","网格程序 / 纹理绑定","二维绘制估计","阴影图","索引 / 实例绘制","静态批次"]);
 		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO","驻留顶点","硬件 / 回退实例"]);
@@ -76,7 +83,19 @@ class Panel {
 		_next = _length = 0;
 		_last = null;
 		_lastGpu = -1;
+		_created = _released = _reuploads = _evicted = 0;
+		_budget = config.budget;
+		_route = "";
 		text("caseName", Cases.label(config));
+	}
+
+	public function resourceEvents(world:BenchmarkWorld, p:RenderProfile3D):Void {
+		var s:RenderStats3D = world.scene.stats;
+		_created += p.createdResources;
+		_released += p.releasedResources;
+		_reuploads += p.reuploads;
+		_evicted += s.evictions;
+		_route = world.route == null ? "" : RegionRoute.labels[world.route.phase];
 	}
 
 	public function push(world:BenchmarkWorld, p:RenderProfile3D, ui:Int, animation:Float):Void {
@@ -97,6 +116,8 @@ class Panel {
 		row[11] = p.textureUploadBytes;
 		row[12] = p.indexUploadBytes;
 		row[13] = p.instanceUploadBytes;
+		row[14] = p.stateQueries;
+		row[15] = p.residencyMs;
 		if (p.gpuFrame >= 0 && p.frame - p.gpuFrame <= _length && p.frame - p.gpuFrame < SIZE) {
 			_rows[(_next + SIZE - (p.frame - p.gpuFrame)) % SIZE][9] = p.gpuMs;
 			_lastGpu = p.gpuFrame;
@@ -109,13 +130,13 @@ class Panel {
 		if (_last == null || _length == 0) return;
 		var s:RenderStats3D = _last;
 		var p:RenderProfile3D = s.profile;
-		var sum:Array<Float> = [for (_ in 0...14) 0.0];
+		var sum:Array<Float> = [for (_ in 0...16) 0.0];
 		var times:Array<Float> = [];
 		var samples:Int = 0;
 		for (i in 0..._length) {
 			var row:Array<Float> = _rows[i];
 			times.push(row[0]);
-			for (k in 0...14) if (row[k] >= 0) sum[k] += row[k];
+			for (k in 0...16) if (row[k] >= 0) sum[k] += row[k];
 			if (row[9] >= 0) samples++;
 		}
 		times.sort(function(a:Float,b:Float):Int return a < b ? -1 : a > b ? 1 : 0);
@@ -154,6 +175,17 @@ class Panel {
 		text("buffers5", fmt(sum[11] / _length / 1024));
 		text("buffers6", fmt(p.indexBytes / 1024) + " / " + fmt(p.instanceBytes / 1024));
 		text("buffers7", fmt(sum[12] / _length,1) + " / " + fmt(sum[13] / _length,1));
+		text("timings9", fmt(sum[15] / _length));
+		text("queries", fmt(sum[14] / _length, 1));
+		text("routeStage", _route + (_budget < 0 ? " · 原有策略" : " · 预算 " + _budget + " MiB"));
+		text("activeBytes", mib(s.activeBytes) + " MiB");
+		text("idleBytes", mib(s.idleBytes) + " MiB");
+		text("excess", _budget < 0 ? "—" : mib(s.overBudgetBytes) + " MiB");
+		text("churn", _created + " / " + _released);
+		text("evictions", (p.reuploadTracking ? Std.string(_reuploads) : "—") + " / " + _evicted);
+		var total:Float = Math.max(1, Math.max(_budget * 1048576, s.activeBytes + s.idleBytes));
+		el("busyBar").style.width = (100 * s.activeBytes / total) + "%";
+		el("idleBar").style.width = (100 * s.idleBytes / total) + "%";
 		plot(times[times.length - 1]);
 	}
 

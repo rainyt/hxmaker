@@ -33,13 +33,18 @@ class GameStage extends Stage {
 	private var _lastFrameAt:Float;
 	private var _lastWarning:String;
 	private var _disposed:Bool = false;
+	private var _canvas:js.html.CanvasElement;
+	private var _gl:Dynamic;
+	private var _lossExtension:Dynamic;
+	private var _lost:Bool = false;
 
 	override public function onStageInit():Void {
 		super.onStageInit();
 		_panel = new Panel();
 		_history = new Baselines();
 		_api = "WebGL";
-		var canvas:js.html.CanvasElement = cast Panel.el("stage").querySelector("canvas");
+		_canvas = cast Panel.el("stage").querySelector("canvas");
+		var canvas:js.html.CanvasElement = _canvas;
 		if (canvas != null) {
 			var gl:Dynamic = canvas.getContext("webgl2");
 			if (gl != null) _api = "WebGL 2";
@@ -48,12 +53,32 @@ class GameStage extends Stage {
 				_api = gl == null ? "无 WebGL" : "WebGL 1";
 			}
 			if (gl != null) _rendererName = Std.string(gl.getParameter(gl.RENDERER));
-			canvas.addEventListener("webglcontextlost", function(_) interrupt("图形上下文已丢失"));
-			canvas.addEventListener("webglcontextrestored", function(_) { if (_world != null && !_disposed) resetWindow(); });
+			_gl = gl;
+			canvas.addEventListener("webglcontextlost", lostContext);
+			canvas.addEventListener("webglcontextrestored", restoredContext);
 		}
 		Panel.text("api", _api);
+		Panel.el("rebind").onclick = function(_) {
+			if (_phase != "idle" || _world == null || _lost) return;
+			_world.rebind();
+			resetWindow();
+			Panel.text("status", "已解绑并重新挂接，检查三维画面与二维遮罩。");
+		};
+		Panel.el("restore").onclick = function(_) {
+			if (_phase != "idle" || _gl == null || _lost) return;
+			_lossExtension = _gl.getExtension("WEBGL_lose_context");
+			if (_lossExtension == null) {
+				Panel.text("status", "浏览器不支持模拟上下文丢失。");
+				return;
+			}
+			_lossExtension.loseContext();
+		};
+		Panel.el("station").onchange = function(_) {
+			if (_world == null || _world.route == null || _phase != "idle") return;
+			_world.route.progress = Std.parseInt(Panel.select("station").value) / 10;
+		};
 		Panel.select("kind").onchange = function(_) choose(Cases.preset(Panel.select("kind").value));
-		for (id in ["count","drawMode","indexed","chunk","batch","skin","animation","lighting","shadow","bloom","gpuTimer"])
+		for (id in ["regionMode","budget","hold","count","drawMode","indexed","chunk","batch","skin","animation","lighting","shadow","bloom","gpuTimer"])
 			Panel.el(id).onchange = function(_) change();
 		Panel.el("scope").onchange = Panel.el("duration").onchange = function(_) idleHint();
 		Panel.el("reset").onclick = function(_) {
@@ -90,6 +115,14 @@ class GameStage extends Stage {
 			var chunk:Null<Int> = Std.parseInt(query.get("chunk") ?? "");
 			if (chunk != null && [0,8,16,32,64].indexOf(chunk) >= 0) c.chunk = chunk;
 		}
+		if (c.kind == "zones") {
+			var mode:String = query.get("mode");
+			if (["camera","hide","detach"].indexOf(mode) >= 0) c.regionMode = mode;
+			var budget:Null<Int> = Std.parseInt(query.get("budget") ?? "");
+			if (budget != null && [-1,0,1,2,4,8].indexOf(budget) >= 0) c.budget = budget;
+			var hold:Null<Int> = Std.parseInt(query.get("hold") ?? "");
+			if (hold != null && [0,30,120,600,1800].indexOf(hold) >= 0) c.hold = hold;
+		}
 		c.indexed = query.get("indexed") != "off";
 		choose(c);
 		lock(false);
@@ -97,6 +130,13 @@ class GameStage extends Stage {
 	}
 
 	private function choose(c:CaseConfig, displayOnly:Bool = false):Void {
+		var zones:Bool = c.kind == "zones";
+		Panel.el("regionSettings").hidden = !zones;
+		Panel.el("geometrySettings").hidden = Panel.el("modelSettings").hidden = zones;
+		Panel.select("station").value = "0";
+		Panel.select("regionMode").value = c.regionMode;
+		Panel.select("budget").value = Std.string(c.budget);
+		Panel.select("hold").value = Std.string(c.hold);
 		Panel.select("kind").value = c.kind;
 		var i:Int = Cases.kinds.indexOf(c.kind);
 		Panel.text("unit", Cases.units[i]);
@@ -120,11 +160,14 @@ class GameStage extends Stage {
 		var kind:String = Panel.select("kind").value;
 		var actor:Bool = Cases.actor(kind);
 		var repeated:Bool = Cases.repeated(kind);
-		var draw:String = repeated ? Panel.select("drawMode").value : "plain";
+		var draw:String = kind == "zones" ? "instance" : repeated ? Panel.select("drawMode").value : "plain";
 		Panel.select("drawMode").disabled = !repeated;
 		Panel.select("chunk").disabled = draw == "plain";
 		Panel.select("indexed").disabled = kind == "particles" || kind == "empty";
-		var noLights:Bool = kind == "empty" || kind == "particles" || kind == "cycle";
+		Panel.select("drawMode").value = draw;
+		Panel.select("hold").disabled = Std.parseInt(Panel.select("budget").value) <= 0;
+		Panel.select("station").value = "0";
+		var noLights:Bool = kind == "zones" || kind == "empty" || kind == "particles" || kind == "cycle";
 		Panel.input("lighting").disabled = noLights;
 		var lit:Bool = !noLights && Panel.input("lighting").checked;
 		Panel.select("count").disabled = kind == "empty";
@@ -133,6 +176,8 @@ class GameStage extends Stage {
 		Panel.input("animation").disabled = !actor && kind != "particles" && kind != "culling" && !(kind == "crops" && draw == "instance");
 		if (Panel.input("animation").disabled) Panel.input("animation").checked = false;
 		_config = {
+			regionMode:Panel.select("regionMode").value, budget:Std.parseInt(Panel.select("budget").value),
+			hold:Std.parseInt(Panel.select("hold").value),
 			draw:draw, chunk:draw == "plain" ? 0 : Std.parseInt(Panel.select("chunk").value), indexed:Panel.select("indexed").value == "yes",
 			kind:kind, count:Std.parseInt(Panel.select("count").value), batch:Panel.select("batch").value, skin:Panel.select("skin").value,
 			animation:Panel.input("animation").checked, lighting:lit, shadow:lit ? Std.parseInt(Panel.select("shadow").value) : 0,
@@ -151,6 +196,8 @@ class GameStage extends Stage {
 		var cycle:Bool = !all && _config.kind == "cycle";
 		Panel.select("duration").disabled = cycle;
 		Panel.text("status", cycle ? "手动启动后创建和释放角色 100 轮。" :
+			Panel.select("scope").value == "regions" ? "9 项固定对照，覆盖三种处理方式和三档预算。" :
+			_config.kind == "zones" && !all ? "采样时依次经过 A、B、C，再返回并卸载。" :
 			Panel.select("scope").value == "geometry" ? "20 项索引和提交方式对照，每项预热 2 秒。" :
 			_config.kind == "crops" && _config.draw == "instance" && !all ? "动态更新开启后，每帧只修改一株作物的颜色。" : all ?
 			"11 项固定负载，每项先预热 2 秒。" : "预热 2 秒，完成后自动保存本机基线。");
@@ -164,9 +211,11 @@ class GameStage extends Stage {
 
 	private function lock(active:Bool):Void {
 		Panel.el("live").innerHTML = active ? "<i></i>采样任务" : "<i></i>实时预览";
-		Panel.input("options").disabled = active;
-		Panel.input("reset").disabled = active;
-		Panel.input("run").disabled = false;
+		Panel.input("rebind").disabled = active || _lost;
+		Panel.input("restore").disabled = active || _lost || _gl == null;
+		Panel.input("options").disabled = active || _lost;
+		Panel.input("reset").disabled = active || _lost;
+		Panel.input("run").disabled = _lost;
 		Panel.input("export").disabled = active || Panel.el("history").childElementCount == 0;
 		Panel.el("run").className = active ? "running" : "";
 		Panel.text("run", active ? "■　停止采样" : "▶　开始采样");
@@ -177,6 +226,7 @@ class GameStage extends Stage {
 		_seconds = Std.parseInt(Panel.select("duration").value);
 		_plan = switch (Panel.select("scope").value) {
 			case "suite": Cases.suite(_config.gpuTimer);
+			case "regions": Cases.regionSuite(_config.gpuTimer);
 			case "geometry": Cases.geometrySuite(_config.gpuTimer);
 			default: [_config];
 		};
@@ -188,8 +238,10 @@ class GameStage extends Stage {
 	private function prepare():Void {
 		_phase = "warm";
 		_elapsed = 0;
-		if (_plan.length > 1) choose(_plan[_index], true);
+		choose(_plan[_index], true);
 		_world.configure(_plan[_index]);
+		// 跨区场景在空画面预热，保留第一段资源创建和上传的真实开销。
+		if (_world.route != null) _world.route.progress = 0.95;
 		resetWindow();
 		progress();
 	}
@@ -198,6 +250,7 @@ class GameStage extends Stage {
 		_lastFrameAt = RenderProfile3D.now();
 		var animation:Float = _world.takeAnimationMs();
 		if (Browser.document.hidden || _disposed) return;
+		_panel.resourceEvents(_world, p);
 		if (_skip || p.frameMs <= 0) {
 			_skip = false;
 			return;
@@ -213,6 +266,7 @@ class GameStage extends Stage {
 					_recorder = new Recorder();
 					_width = p.width;
 					_height = p.height;
+					if (_world.route != null) _world.route.progress = 0;
 					_world.recycling = _world.config.kind == "cycle";
 					_phase = "record";
 				}
@@ -222,7 +276,8 @@ class GameStage extends Stage {
 					return;
 				}
 				_recorder.sample(_world, p, engineRender.drawCall, animation);
-				if (_world.recycling ? _world.cycles >= 100 : _elapsed >= _seconds * 1000) {
+				if (_world.route != null) _world.route.progress = _elapsed / (_seconds * 1000);
+				if (_world.recycling ? _world.cycles >= 100 : _elapsed >= _seconds * 1000 && (_world.route == null || _world.route.phase == 9)) {
 					_world.recycling = false;
 					_elapsed = 0;
 					_phase = "drain";
@@ -250,6 +305,7 @@ class GameStage extends Stage {
 		var signature:String = Json.stringify([c.kind,c.count,c.batch,c.skin,c.animation,c.shadow,c.lighting,c.bloom,c.gpuTimer,
 			_width,_height,_api,_rendererName,runtime.devicePixelRatio,runtime.browser,p.vao,runtime.depthBits,p.gpuSupported,
 			runtime.duration,_history.build.debug,actualSkin,_recorder.sawMulti,c.draw,c.chunk,c.indexed,_recorder.sawHardware,_recorder.sawFallback,_recorder.sawIndex]);
+		if (c.kind == "zones") signature += Json.stringify([c.regionMode,c.budget,c.hold]);
 		var result:Dynamic = _recorder.finish(_world, runtime, signature);
 		_history.save(result);
 		_index++;
@@ -280,14 +336,45 @@ class GameStage extends Stage {
 		_world.recycling = false;
 		if (_world.config != _config || _config.kind == "cycle") {
 			choose(_config);
+		} else if (_world.route != null) {
+			_world.route.progress = 0;
+			Panel.select("station").value = "0";
 		}
 		lock(false);
 		Panel.text("status", message);
 		Panel.el("progress").style.width = "0%";
 	}
 
+	private function lostContext(event:js.html.Event):Void {
+		event.preventDefault();
+		_lost = true;
+		_phase = "idle";
+		_recorder = null;
+		if (_world != null) _world.recycling = false;
+		lock(false);
+		Panel.text("status", "上下文已丢失，本次采样中止。等待设备恢复…");
+		var extension:Dynamic = _lossExtension;
+		_lossExtension = null;
+		if (extension != null) Browser.window.setTimeout(function() {
+			if (!_disposed && _lost) extension.restoreContext();
+		}, 600);
+	}
+
+	private function restoredContext(_:js.html.Event):Void {
+		_lost = false;
+		if (_world == null || _disposed) return;
+		// 保留现有场景和节点，观察同一批 CPU 资产的设备重建。
+		if (_world.config != _config) choose(_config);
+		else resetWindow();
+		lock(false);
+		Panel.el("progress").style.width = "0%";
+		Panel.text("status", "浏览器报告设备已恢复，请检查画面、遮罩与计数。");
+	}
+
 	private function visibility(_:js.html.Event):Void {
-		if (_world != null) interrupt("页面切到后台，停止本项采样，已完成的记录保留。");
+		if (_world == null || _lost) return;
+		if (Browser.document.hidden) interrupt("页面切到后台，停止本项采样，已完成的记录保留。");
+		else resetWindow();
 	}
 
 	private function progress():Void {
@@ -306,7 +393,7 @@ class GameStage extends Stage {
 	}
 
 	private function paint():Void {
-		if (_disposed || Browser.document.hidden) return;
+		if (_disposed || _lost || Browser.document.hidden) return;
 		var error:String = _world.scene.stats.lastError;
 		if (error != null && _phase != "idle") interrupt("渲染失败，本项未写入。");
 		if (_phase != "idle" && RenderProfile3D.now() - _lastFrameAt > 10000) interrupt("长时间没有收到新帧，本项未写入。");
@@ -321,6 +408,10 @@ class GameStage extends Stage {
 		Browser.document.removeEventListener("visibilitychange", visibility);
 		if (_panel != null) _panel.dispose();
 		if (_world != null) _world.dispose();
+		if (_canvas != null) {
+			_canvas.removeEventListener("webglcontextlost", lostContext);
+			_canvas.removeEventListener("webglcontextrestored", restoredContext);
+		}
 		_assets.clean();
 		super.dispose();
 	}

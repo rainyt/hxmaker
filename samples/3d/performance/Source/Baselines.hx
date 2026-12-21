@@ -56,6 +56,10 @@ class Baselines {
 			var row:js.html.Element = Browser.document.createElement("tr");
 			var c:CaseConfig = r.config;
 			var detail:String = Cases.label(c);
+			if (c.kind == "zones") {
+				detail += c.regionMode == "hide" ? " · 隐藏" : c.regionMode == "detach" ? " · 重挂" : " · 移动";
+				detail += c.budget < 0 ? " · 原策略" : ' · ${c.budget} MiB';
+			}
 			if (Cases.actor(c.kind)) detail += " · " + (c.batch == "multi" ? "多纹理" : c.batch == "off" ? "无合批" : "同材质") + " · " + Std.string(r.runtime.actualSkin ?? c.skin).toUpperCase();
 			if (c.draw != null) {
 				if (Cases.repeated(c.kind)) {
@@ -71,7 +75,9 @@ class Baselines {
 			if (r.warning != null) detail += " · 降级";
 			var fields:Array<String> = [r.started, detail, Std.string(r.frames), Panel.fmt(r.fps,1), Panel.fmt(r.frameMs.p95) + " ms",
 				Panel.fmt(r.renderMs.mean) + " ms", r.gpuMs == null ? "—" : Panel.fmt(r.gpuMs.mean) + " ms",
-				Panel.mib(r.peakBytes) + " MiB", r.delta == null ? "—" : (r.delta > 0 ? "+" : "") + Panel.fmt(r.delta,1) + "%"];
+				Panel.mib(r.peakBytes) + " MiB",
+				r.residency == null ? "—" : (r.residency.reuploads == null ? "—" : Std.string(r.residency.reuploads)) + " / " + r.residency.evictions,
+				r.delta == null ? "—" : (r.delta > 0 ? "+" : "") + Panel.fmt(r.delta,1) + "%"];
 			for (field in fields) {
 				var cell:js.html.Element = Browser.document.createElement("td");
 				cell.textContent = field;

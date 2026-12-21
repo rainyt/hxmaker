@@ -34,7 +34,17 @@
 <label>场景<select id="kind"></select></label>
 <label>几何提交<select id="drawMode"><option value="plain">逐个网格</option><option value="instance">GPU 实例化</option><option value="static">静态合批</option></select></label>
 </div>
+<div id="regionSettings" hidden>
 <div class="pair">
+<label>区块处理<select id="regionMode"><option value="camera">仅移动相机</option><option value="hide">隐藏离屏区块</option><option value="detach">移除后重挂</option></select></label>
+<label>显存软预算<select id="budget"><option value="-1">原有策略</option><option value="0">不保留闲置</option><option value="1">1 MiB</option><option value="2">2 MiB</option><option value="4">4 MiB</option><option value="8">8 MiB</option></select></label>
+</div>
+<div class="pair">
+<label>闲置保留帧数<select id="hold"><option>0</option><option>30</option><option>120</option><option>600</option><option>1800</option></select></label>
+<label>手动预览<select id="station"><option value="0">区块 A</option><option value="2">区块 B</option><option value="4">区块 C</option><option value="9">全部卸载</option></select></label>
+</div>
+</div>
+<div class="pair" id="geometrySettings">
 <label>顶点复用<select id="indexed"><option value="yes">索引缓冲</option><option value="no">展开顶点</option></select></label>
 <label>区块边长<select id="chunk"><option value="0">不分块</option><option value="8">8 格</option><option value="16">16 格</option><option value="32">32 格</option><option value="64">64 格</option></select></label>
 </div>
@@ -42,7 +52,7 @@
 <label id="countLabel"><span id="unit">角色数量</span><select id="count"></select></label>
 <label>阴影分辨率<select id="shadow"><option value="0">关闭</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></label>
 </div>
-<div class="pair">
+<div class="pair" id="modelSettings">
 <label>合批策略<select id="batch"><option value="multi">多纹理</option><option value="material">同材质</option><option value="off">关闭</option></select></label>
 <label>蒙皮方式<select id="skin"><option value="gpu">优先 GPU</option><option value="cpu">强制 CPU</option></select></label>
 </div>
@@ -53,7 +63,7 @@
 <label><input type="checkbox" id="gpuTimer" checked>GPU 计时</label>
 </div>
 <div class="pair">
-<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option></select></label>
+<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option><option value="regions">跨区对照</option></select></label>
 <label>每项时长<select id="duration"><option value="5">5 秒</option><option value="15" selected>15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="1800">30 分钟</option></select></label>
 </div>
 </fieldset>
@@ -63,6 +73,16 @@
 </section>
 </div>
 <div id="warning" hidden></div>
+<section id="cachePanel">
+<div class="head"><h2>GPU 资源驻留</h2><span id="routeStage"></span><span class="spacer"></span><button id="rebind" disabled>重新挂接</button><button id="restore" disabled>模拟上下文恢复</button></div>
+<div class="memoryBar"><div id="busyBar"></div><div id="idleBar"></div></div>
+<div class="cacheMetrics">
+<div>使用中<b id="activeBytes">—</b></div><div>闲置保留<b id="idleBytes">—</b></div>
+<div>超出预算<b id="excess">—</b></div><div>创建 / 释放<b id="churn">—</b></div>
+<div>重新上传 / 淘汰<b id="evictions">—</b></div><div>状态查询 / 帧<b id="queries">—</b></div>
+</div>
+<small>资源事件按当前预览累计，状态查询取最近帧均值。模拟恢复只影响本页面的 WebGL 画布。</small>
+</section>
 <div class="workspace second">
 <section class="plot">
 <div class="head"><h2>帧耗时趋势</h2><div class="legend"><span>帧间隔</span><span>CPU 渲染</span><span>GPU</span></div></div>
@@ -81,7 +101,7 @@
 </div>
 <section class="history">
 <div class="head"><h2>本机基线</h2><small id="historyInfo">同配置自动对比上一条结果</small></div>
-<div class="tablewrap"><table><thead><tr><th>采样时间</th><th>场景 / 负载</th><th>帧数</th><th>FPS</th><th>P95 帧间隔</th><th>CPU 渲染</th><th>GPU</th><th>峰值显存</th><th>P95 变化</th></tr></thead><tbody id="history"></tbody></table></div>
+<div class="tablewrap"><table><thead><tr><th>采样时间</th><th>场景 / 负载</th><th>帧数</th><th>FPS</th><th>P95 帧间隔</th><th>CPU 渲染</th><th>GPU</th><th>峰值显存</th><th>重传 / 淘汰</th><th>P95 变化</th></tr></thead><tbody id="history"></tbody></table></div>
 <div id="empty">尚无采样记录。完成一次采样后，可在这里比较并导出结果。</div>
 </section>
 <footer><span id="build"></span><span>显存为三维资源估算值，CPU 分项存在包含关系。</span></footer>

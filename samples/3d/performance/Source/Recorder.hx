@@ -19,6 +19,15 @@ class Recorder {
 	private var _slow16:Int = 0;
 	private var _slow33:Int = 0;
 	private var _peak:Float = 0;
+	private var _parts:Array<RegionRecord> = [];
+	private var _created:Int = 0;
+	private var _released:Int = 0;
+	private var _reuploads:Int = 0;
+	private var _evictions:Int = 0;
+	private var _beforePeak:Float = 0;
+	private var _peakExcess:Float = 0;
+	private var _peakIdle:Float = 0;
+	private var _reuploadTracking:Bool = false;
 	private var _emptyBytes:Float = 0;
 	private var _lastCycle:Int = -1;
 	public var sawCpu(default, null):Bool = false;
@@ -43,7 +52,8 @@ class Recorder {
 		"vertexBytes","textureBytes","targetBytes","vertexUploadBytes","textureUploadBytes","programBinds","textureBinds",
 		"gpuSkinnedMeshes","cpuSkinnedMeshes","multiTextureBatches","shadowCached","vertexBuffers","textures","uiDrawCalls",
 		"residentVertices","indexBytes","indexUploadBytes","instanceBytes","instanceUploadBytes","indexedDrawCalls","instancedDrawCalls",
-		"hardwareInstances","fallbackInstances","staticBatches"
+		"hardwareInstances","fallbackInstances","staticBatches",
+		"stateQueries","residencyMs","usedResources","idleResources","activeBytes","idleBytes","overBudgetBytes"
 	];
 
 	public function new() {
@@ -129,6 +139,26 @@ class Recorder {
 		_totals[i++] += s.hardwareInstances;
 		_totals[i++] += s.fallbackInstances;
 		_totals[i++] += s.staticBatches;
+		_totals[i++] += p.stateQueries;
+		_totals[i++] += p.residencyMs;
+		_totals[i++] += s.usedResources;
+		_totals[i++] += s.idleResources;
+		_totals[i++] += s.activeBytes;
+		_totals[i++] += s.idleBytes;
+		_totals[i++] += s.overBudgetBytes;
+		_created += p.createdResources;
+		_released += p.releasedResources;
+		_reuploads += p.reuploads;
+		_reuploadTracking = p.reuploadTracking;
+		_evictions += s.evictions;
+		_beforePeak = Math.max(_beforePeak, p.beforeCollectionBytes);
+		_peakExcess = Math.max(_peakExcess, s.overBudgetBytes);
+		_peakIdle = Math.max(_peakIdle, s.idleBytes);
+		if (world.route != null) {
+			var phase:Int = world.route.phase;
+			while (_parts.length <= phase) _parts.push(new RegionRecord());
+			_parts[phase].record(s, p);
+		}
 		_bucketFrames++;
 		_bucketCpu += p.renderMs;
 		_bucketPeak = Math.max(_bucketPeak, p.frameMs);
@@ -159,6 +189,9 @@ class Recorder {
 			updateMs:_update.summary(), renderMs:_cpu.summary(), gpuMs:_gpu.summary(), gpuDisjoint:_disjoint,
 			over16ms:_slow16, over33ms:_slow33, peakBytes:_peak, means:mean,
 			cycles:world.cycles, emptyFrames:emptyFrames, lastEmptyBytes:emptyFrames > 0 ? _emptyBytes : null,
+			residency:{created:_created, released:_released, reuploads:_reuploadTracking ? _reuploads : null,
+				evictions:_evictions, peakBeforeCollectionBytes:_beforePeak, peakExcessBytes:_peakExcess, peakIdleBytes:_peakIdle},
+			regions:[for (index in 0..._parts.length) _parts[index].summary(index, _reuploadTracking)],
 			released:_cycles, timeline:_timeline
 		};
 	}
@@ -181,5 +214,42 @@ private class Series {
 		_values.sort(function(a:Float, b:Float):Int return a < b ? -1 : a > b ? 1 : 0);
 		return {samples:n, mean:_total / n, median:_values[Math.ceil(n * 0.5) - 1],
 			p95:_values[Math.ceil(n * 0.95) - 1], p99:_values[Math.ceil(n * 0.99) - 1], max:_values[n - 1]};
+	}
+}
+
+/** 每段只在结束时汇总。未观察到的阶段保留零帧标记。 */
+private class RegionRecord {
+	private var _intervals:Series = new Series();
+	private var _frames:Int = 0;
+	private var _created:Int = 0;
+	private var _released:Int = 0;
+	private var _reuploads:Int = 0;
+	private var _evicted:Int = 0;
+	private var _uploads:Float = 0;
+	private var _peak:Float = 0;
+	private var _active:Float = 0;
+	private var _idle:Float = 0;
+	private var _cpu:Float = 0;
+
+	public function new() {}
+
+	public function record(s:RenderStats3D, p:RenderProfile3D):Void {
+		_intervals.push(p.frameMs);
+		_frames++;
+		_created += p.createdResources;
+		_released += p.releasedResources;
+		_reuploads += p.reuploads;
+		_evicted += s.evictions;
+		_uploads += p.vertexUploadBytes + p.indexUploadBytes + p.instanceUploadBytes + p.textureUploadBytes;
+		_peak = Math.max(_peak, Recorder.memory(p, s));
+		_active = s.activeBytes;
+		_idle = s.idleBytes;
+		_cpu += p.renderMs;
+	}
+
+	public function summary(index:Int, tracking:Bool):Dynamic {
+		return {phase:RegionRoute.labels[index], frames:_frames, frameMs:_intervals.summary(),
+			renderMs:_frames > 0 ? _cpu / _frames : null, created:_created, released:_released, evicted:_evicted,
+			reuploads:tracking ? _reuploads : null, uploadedBytes:_uploads, peakBytes:_peak, endActiveBytes:_active, endIdleBytes:_idle};
 	}
 }

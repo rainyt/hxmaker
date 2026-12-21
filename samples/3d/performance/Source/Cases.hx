@@ -1,14 +1,14 @@
 package;
 
 class Cases {
-	public static var kinds:Array<String> = ["actors","boxes","spheres","culling","particles","mixed","cycle","empty","crops"];
-	public static var names:Array<String> = ["GLB 骨骼角色","静态立方体","PBR 材质球","大场景裁剪","动态粒子","2D 与 3D 混合","角色资源循环","空场景","农田作物"];
-	public static var units:Array<String> = ["角色数量","方块数量","球体数量","方块数量","粒子数量","角色数量","每轮角色数","场景数量","作物数量"];
+	public static var kinds:Array<String> = ["actors","boxes","spheres","culling","particles","mixed","cycle","empty","crops","zones"];
+	public static var names:Array<String> = ["GLB 骨骼角色","静态立方体","PBR 材质球","大场景裁剪","动态粒子","2D 与 3D 混合","角色资源循环","空场景","农田作物","跨区资源往返"];
+	public static var units:Array<String> = ["角色数量","方块数量","球体数量","方块数量","粒子数量","角色数量","每轮角色数","场景数量","作物数量","每区实例数"];
 	public static var levels:Array<Array<Int>> = [
 		[1,3,10,30,50,100,200,500],[100,500,1000,5000,10000,20000,50000],[10,50,100,250,500,1000],
-		[1000,5000,10000,20000,50000],[100,500,1000,5000,10000,20000],[1,3,10,30,50,100],[1,3,10,30],[1],[100,500,1000,5000,10000,20000]
+		[1000,5000,10000,20000,50000],[100,500,1000,5000,10000,20000],[1,3,10,30,50,100],[1,3,10,30],[1],[100,500,1000,5000,10000,20000],[128,512,2048,8192]
 	];
-	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1,1000];
+	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1,1000,512];
 
 	public static inline function label(c:CaseConfig):String {
 		return names[kinds.indexOf(c.kind)] + (c.kind == "empty" ? "" : " × " + c.count);
@@ -24,10 +24,23 @@ class Cases {
 
 	public static function preset(kind:String, count:Int = 0):CaseConfig {
 		var lit:Bool = kind == "actors" || kind == "mixed" || kind == "spheres" || kind == "crops";
-		return {kind:kind, draw:kind == "crops" ? "instance" : "plain", chunk:kind == "crops" ? 16 : 0,
+		return {kind:kind, regionMode:"camera", budget:kind == "zones" ? 2 : -1, hold:600, draw:(kind == "crops" || kind == "zones") ? "instance" : "plain", chunk:kind == "crops" ? 16 : 0,
 			indexed:true, count:count == 0 ? defaults[kinds.indexOf(kind)] : count, batch:"multi", skin:"gpu",
-			shadow:actor(kind) && lit ? 512 : 0, animation:kind != "crops" && kind != "empty" && kind != "boxes" && kind != "spheres",
+			shadow:actor(kind) && lit ? 512 : 0, animation:kind != "zones" && kind != "crops" && kind != "empty" && kind != "boxes" && kind != "spheres",
 			lighting:lit, bloom:false, gpuTimer:true};
+	}
+
+	/** 相同相机轨迹，对照三个区块管理方式和三档缓存预算。 */
+	public static function regionSuite(gpuTimer:Bool):Array<CaseConfig> {
+		var result:Array<CaseConfig> = [];
+		for (mode in ["camera", "hide", "detach"]) for (budget in [-1, 2, 4]) {
+			var c:CaseConfig = preset("zones");
+			c.regionMode = mode;
+			c.budget = budget;
+			c.gpuTimer = gpuTimer;
+			result.push(c);
+		}
+		return result;
 	}
 
 	/** 相同场景对照索引开关、实例化和静态合批，避免混入灯光和动画差异。 */

@@ -9,11 +9,16 @@ class PickResult3D {
 	public var point(default, null):Vector3D;
 	public var distance(default, null):Float;
 	public var triangle(default, null):Int;
+	/** 实例编号或静态合并前的部件编号，普通网格为 -1。 */
+	public var instanceIndex(default, null):Int;
+	public var partIndex(default, null):Int;
 
-	public function new(mesh:Mesh3D, point:Vector3D, distance:Float, triangle:Int) {
+	public function new(mesh:Mesh3D, point:Vector3D, distance:Float, triangle:Int, instanceIndex:Int = -1, partIndex:Int = -1) {
 		this.mesh = mesh;
 		this.point = point;
 		this.distance = distance;
 		this.triangle = triangle;
+		this.instanceIndex = instanceIndex;
+		this.partIndex = partIndex;
 	}
 }

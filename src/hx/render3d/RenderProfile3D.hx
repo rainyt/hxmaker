@@ -26,6 +26,8 @@ class RenderProfile3D {
 	public var vao:Bool = false;
 	public var shadowTriangles:Int = 0;
 	public var particles:Int = 0;
+	public var instanceBytes:Float = 0;
+	public var instanceUploadBytes:Float = 0;
 	public var indexBytes:Float = 0;
 	public var indexUploadBytes:Float = 0;
 	public var residentVertices:Int = 0;
@@ -66,7 +68,7 @@ class RenderProfile3D {
 		width = w;
 		height = h;
 		queueMs = shadowMs = mainMs = effectsMs = stateMs = 0;
-		indexUploadBytes = vertexUploadBytes = textureUploadBytes = 0;
+		instanceUploadBytes = indexUploadBytes = vertexUploadBytes = textureUploadBytes = 0;
 		shadowTriangles = programBinds = textureBinds = 0;
 		gpuMs = gpuFrame = -1;
 		gpuDisjoint = false;
@@ -81,7 +83,7 @@ class RenderProfile3D {
 		gpuSupported = false;
 		gpuMs = gpuFrame = -1;
 		_pendingUpdate = updateMs = renderMs = frameMs = 0;
-		indexBytes = indexUploadBytes = vertexBytes = textureBytes = 0;
+		instanceBytes = instanceUploadBytes = indexBytes = indexUploadBytes = vertexBytes = textureBytes = 0;
 		residentVertices = 0;
 	}
 }

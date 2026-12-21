@@ -41,6 +41,10 @@ class RenderStats3D {
 	public var transparentMeshes(default, null):Int = 0;
 	/** 主场景中实际通过索引提交的绘制次数，阴影单独计数。 */
 	public var indexedDrawCalls(default, null):Int = 0;
+	public var instancedDrawCalls(default, null):Int = 0;
+	public var hardwareInstances(default, null):Int = 0;
+	public var fallbackInstances(default, null):Int = 0;
+	public var staticBatches(default, null):Int = 0;
 	public var vertexBuffers(default, null):Int = 0;
 	public var textures(default, null):Int = 0;
 	public var gpuSkinnedMeshes(default, null):Int = 0;
@@ -51,13 +55,17 @@ class RenderStats3D {
 	public function new() {}
 
 	@:noCompletion public function record(calls:Int, faces:Int, buffers:Int, depth:Int, culled:Int = 0, transparent:Int = 0,
-		textureCount:Int = 0, gpu:Int = 0, cpu:Int = 0, visible:Int = -1, multi:Int = 0, indexed:Int = 0):Void {
+		textureCount:Int = 0, gpu:Int = 0, cpu:Int = 0, visible:Int = -1, multi:Int = 0, indexed:Int = 0, instanced:Int = 0, hardware:Int = 0, fallback:Int = 0, baked:Int = 0):Void {
 		frames++;
 		mainDrawCalls = calls;
 		recordEffects(0, 0, 0, false, 0, null);
 		visibleMeshes = visible < 0 ? calls : visible;
 		multiTextureBatches = multi;
 		indexedDrawCalls = indexed;
+		instancedDrawCalls = instanced;
+		hardwareInstances = hardware;
+		fallbackInstances = fallback;
+		staticBatches = baked;
 		triangles = faces;
 		culledMeshes = culled;
 		transparentMeshes = transparent;
@@ -75,6 +83,7 @@ class RenderStats3D {
 		#end
 		mainDrawCalls = triangles = vertexBuffers = depthBits = 0;
 		recordEffects(0, 0, 0, false, 0, null);
+		instancedDrawCalls = hardwareInstances = fallbackInstances = staticBatches = 0;
 		indexedDrawCalls = visibleMeshes = multiTextureBatches = 0;
 		culledMeshes = transparentMeshes = 0;
 		textures = gpuSkinnedMeshes = cpuSkinnedMeshes = 0;

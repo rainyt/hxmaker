@@ -1,6 +1,7 @@
 package hx.render3d;
 
 import hx.display3d.Mesh3D;
+import hx.display3d.InstancedMesh3D.InstanceData3D;
 import hx.display3d.Node3D;
 import hx.geom.Matrix3D;
 import hx.geom.Ray3D;
@@ -13,6 +14,9 @@ class Raycaster3D {
 	private var _best:Mesh3D;
 	private var _distance:Float;
 	private var _triangle:Int;
+	private var _instanceIndex:Int;
+	private var _instanceWorld:Matrix3D = new Matrix3D();
+	private var _instanceBounds:hx.geom.Bounds3D = new hx.geom.Bounds3D();
 
 	public function new() {}
 
@@ -22,7 +26,8 @@ class Raycaster3D {
 		_distance = ray.maxDistance;
 		visit(root, ray);
 		if (_best == null) return null;
-		var result:PickResult3D = new PickResult3D(_best, ray.at(_distance), _distance, _triangle);
+		var part:Int = (_best is hx.display3d.StaticBatch3D) ? cast(_best, hx.display3d.StaticBatch3D).partAt(_triangle) : -1;
+		var result:PickResult3D = new PickResult3D(_best, ray.at(_distance), _distance, _triangle, _instanceIndex, part);
 		_best = null;
 		return result;
 	}
@@ -32,13 +37,31 @@ class Raycaster3D {
 		var world:Matrix3D = node.updateWorld();
 		if (node is Mesh3D) {
 			var mesh:Mesh3D = cast node;
-			if (mesh.pickable && mesh.material.alpha > 0 && ray.intersectsBounds(mesh.updateBounds(world), _distance))
-				intersectMesh(mesh, world, ray);
+			if (mesh.pickable && mesh.material.alpha > 0 && ray.intersectsBounds(mesh.updateBounds(world), _distance)) {
+				if (mesh.instances == null) intersectMesh(mesh, world, ray, -1);
+				else {
+					var blocks:Int = Math.ceil(mesh.instances.count / InstanceData3D.BLOCK_SIZE);
+					for (block in 0...blocks) {
+						if (blocks > 1) {
+							_instanceBounds.transformFrom(mesh.instances.blockAt(block), world);
+							if (!ray.intersectsBounds(_instanceBounds, _distance)) continue;
+						}
+						var first:Int = block * InstanceData3D.BLOCK_SIZE;
+						var end:Int = Std.int(Math.min(first + InstanceData3D.BLOCK_SIZE, mesh.instances.count));
+						for (index in first...end) {
+							mesh.instances.getTransformAt(index, _instanceWorld);
+							_instanceWorld.append(world);
+							_instanceBounds.transformFrom(mesh.geometry.bounds, _instanceWorld);
+							if (ray.intersectsBounds(_instanceBounds, _distance)) intersectMesh(mesh, _instanceWorld, ray, index);
+						}
+					}
+				}
+			}
 		}
 		for (i in 0...node.numChildren) visit(node.getChildAt(i), ray);
 	}
 
-	private function intersectMesh(mesh:Mesh3D, world:Matrix3D, ray:Ray3D):Void {
+	private function intersectMesh(mesh:Mesh3D, world:Matrix3D, ray:Ray3D, instanceIndex:Int):Void {
 		_inverse.copyRawDataFrom(world.rawData);
 		if (!_inverse.invert()) return;
 		// 不归一化变换后的方向，使三角形返回的参数仍是世界距离。
@@ -72,6 +95,7 @@ class Raycaster3D {
 			var distance:Float = (fx * qx + fy * qy + fz * qz) / det;
 			if (!(distance >= 0 && distance <= _distance) || (distance == _distance && _best != null)) continue;
 			_best = mesh;
+			_instanceIndex = instanceIndex;
 			_distance = distance;
 			_triangle = triangle;
 		}

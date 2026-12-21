@@ -17,6 +17,9 @@ import hx.light.PointLight3D;
 /** 所有开关都作用于同一个三维场景，可直接比较各绘制阶段的开销。 */
 class LightingPanel extends Box {
 	private var _scene:Scene3D;
+	private var _cube:hx.material3d.CubeTexture3D;
+	private var _skyMode:Int = 1;
+	private var _rotateSky:Bool = false;
 	private var _particles:ParticleSystem3D;
 	private var _effects:Bool = false;
 	private var _camera:Camera3D;
@@ -61,6 +64,10 @@ class LightingPanel extends Box {
 		_rim.outerAngle = 45;
 		#if (js && html5 && !wechat)
 		var query:js.html.URLSearchParams = new js.html.URLSearchParams(js.Browser.window.location.search);
+		if (query.get("sky") == "cube") _skyMode = 2;
+		_rotateSky = query.get("spin") == "on";
+		var yaw:Float = Std.parseFloat(query.get("yaw") ?? "0");
+		if (Math.isFinite(yaw)) _env.skyRotationY = yaw;
 		_on = query.get("lighting") != "off";
 		_shadow = query.get("shadow") == "off" ? 0 : query.get("shadow") == "hard" ? 1 : 2;
 		_effects = query.get("particles") == "on";
@@ -92,7 +99,7 @@ class LightingPanel extends Box {
 			case 1: _shadow = (_shadow + 1) % 3;
 			case 2: _sunSide = -_sunSide;
 			case 3: _lights = !_lights;
-			case 4: _env.skyEnabled = !_env.skyEnabled;
+			case 4: _skyMode = (_skyMode + 1) % 3;
 			case 5: _env.fogEnd = _env.fogEnd > 0 ? 0 : 23;
 			case 7: _effects = !_effects;
 			case 6: _env.bloomStrength = _env.bloomStrength > 0 ? 0 : 0.9;
@@ -106,7 +113,14 @@ class LightingPanel extends Box {
 		_fills[index].data = enabled && _on ? 0x146763 : 0x223850;
 	}
 
+	public function updateSky(dt:Float):Void {
+		if (_rotateSky && _skyMode == 2 && _on) _env.skyRotationY = (_env.skyRotationY + dt * 12) % 360;
+	}
+
 	public function show(active:Bool):Void {
+		if (_skyMode == 2 && _cube == null) _cube = SampleSky.create();
+		_env.skyEnabled = _skyMode != 0;
+		_env.skyCube = _skyMode == 2 ? _cube : null;
 		visible = active;
 		_env.sun.direction.setTo(_sunSide * 0.82, -1.1, -0.62);
 		_env.sun.shadows = _shadow != 0;
@@ -120,7 +134,7 @@ class LightingPanel extends Box {
 		caption(1, ["关闭阴影", "硬阴影", "柔和阴影"][_shadow], _shadow > 0);
 		caption(2, _sunSide > 0 ? "左侧主光" : "右侧主光", true);
 		caption(3, "局部光源", _lights);
-		caption(4, "渐变天空", _env.skyEnabled);
+		caption(4, ["关闭天空", "渐变天空", "六面天空"][_skyMode], _env.skyEnabled);
 		caption(5, "距离雾效", _env.fogEnd > 0);
 		caption(6, "高光泛光", _env.bloomStrength > 0);
 		caption(7, "粒子拖尾", _effects);

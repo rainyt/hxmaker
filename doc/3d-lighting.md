@@ -73,3 +73,23 @@ mesh.castShadow = true;
 | 更新阴影并开启粒子和泛光 | 10 | 3 | 1 | 1 | 3 | 18 |
 
 HTML5 示例支持 `?lighting=off`、`?shadow=off`、`?shadow=hard`、`?particles=on&bloom=on`，可与原有 `batch` 和 `skin` 参数组合。移动端优先关闭泛光，使用 512 阴影或关闭阴影，按需启用局部光。绘制次数不能替代目标设备上的 CPU、GPU 帧耗时测量。
+
+## 六面天空盒
+
+可在原有 `Environment3D` 上配置六面 Cubemap。以下变量均为已准备好的 `Texture3D`，顺序为正 X、负 X、正 Y、负 Y、正 Z、负 Z。
+
+```haxe
+import hx.material3d.CubeTexture3D;
+
+env.skyCube = new CubeTexture3D(px, nx, py, ny, pz, nz, true);
+env.skyEnabled = true;
+env.skyRotationY = 30;
+env.skyExposure = 1.1;
+env.skyTint = 0xffffff;
+```
+
+六面必须是同边长、左上角起始的 RGBA8 正方形。最后一个参数开启多级纹理，开启时边长须为二的幂。六面作为一个 GPU 纹理对象参与[显存预算](3d-residency.md)，例如 256 像素边长的六面基础层为 1.5 MiB，加完整多级纹理后约 2 MiB。额外的 CPU 像素副本不包含在该值中。
+
+当 `skyEnabled` 为真时优先使用 `skyCube`，其次为 `skyTexture` 全景，最后使用渐变。旋转角以度为单位，曝光是背景亮度乘数，乘色使用 RGB 整数。这些参数不会改变光源方向、阴影或物理材质反射。天空绘制沿用一个全屏三角形和深度检测，未新增整屏离屏合成。切换背景或旋转时，可按需调用 `scene.requestRender()`。
+
+[六面天空预览](http://127.0.0.1:8765/?sky=cube) 与[旋转预览](http://127.0.0.1:8765/?sky=cube&spin=on) 使用示例生成的六张方向连续的测试图。可通过 `yaw=90` 指定初始角度。示例中的山脊和光盘是贴图图案，动态天空模拟、双天空混合及 IBL 仍在开发路线中。

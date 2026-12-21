@@ -205,6 +205,7 @@ class GameStage extends Stage {
 		}
 		if (!_scene.autoRender) return;
 		if (_mode == 2) {
+			_lighting.updateSky(dt);
 			_robots.animate(dt, _scene.particles);
 			return;
 		}

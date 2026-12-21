@@ -241,7 +241,10 @@ class GameStage extends Stage {
 		choose(_plan[_index], true);
 		_world.configure(_plan[_index]);
 		// 跨区场景在空画面预热，保留第一段资源创建和上传的真实开销。
-		if (_world.route != null) _world.route.progress = 0.95;
+		if (_world.route != null) {
+			_world.route.progress = 0.95;
+			_world.route.update();
+		}
 		resetWindow();
 		progress();
 	}

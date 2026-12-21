@@ -90,6 +90,9 @@ class RenderProfile3D {
 	@:noCompletion public function reset():Void {
 		_last = -1;
 		gpuSupported = false;
+		createdResources = releasedResources = reuploads = stateQueries = 0;
+		residencyMs = beforeCollectionBytes = 0;
+		reuploadTracking = false;
 		gpuMs = gpuFrame = -1;
 		_pendingUpdate = updateMs = renderMs = frameMs = 0;
 		instanceBytes = instanceUploadBytes = indexBytes = indexUploadBytes = vertexBytes = textureBytes = 0;

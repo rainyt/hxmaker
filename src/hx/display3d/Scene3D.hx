@@ -4,6 +4,7 @@ import hx.geom.Ray3D;
 import hx.render3d.PickResult3D;
 import hx.render3d.Raycaster3D;
 import hx.render3d.RenderStats3D;
+import hx.render3d.GpuCachePolicy3D;
 import hx.render3d.BatchMode3D;
 
 /** 独立于二维布局和 GPU 的三维世界。场景解绑后仍可重新使用。 */
@@ -12,6 +13,14 @@ class Scene3D {
 
 	/** 关闭后，改变场景内容时调用 requestRender。二维重绘仍会重画主场景。 */
 	public var autoRender:Bool = true;
+
+	/** 默认沿用原有可见性回收逻辑。设置后按实际使用帧和统一预算管理闲置资源。 */
+	public var gpuCache(default, set):GpuCachePolicy3D;
+
+	private function set_gpuCache(value:GpuCachePolicy3D):GpuCachePolicy3D {
+		if (gpuCache != value) requestRender();
+		return gpuCache = value;
+	}
 	/** 默认复用索引。关闭时仅在上传阶段展开顶点，供兼容性和性能对照。 */
 	public var useIndices(default, set):Bool = true;
 

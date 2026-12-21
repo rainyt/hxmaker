@@ -18,6 +18,23 @@ class RenderStats3D {
 	public var targetBytes(default, null):Int = 0;
 	public var effectWarning(default, null):String;
 
+	/** 启用预算或性能统计后提供，按逻辑资源计数，几何顶点与索引视为同一项。 */
+	public var usedResources(default, null):Int = 0;
+	public var idleResources(default, null):Int = 0;
+	public var activeBytes(default, null):Float = 0;
+	public var idleBytes(default, null):Float = 0;
+	public var overBudgetBytes(default, null):Float = 0;
+	public var evictions(default, null):Int = 0;
+
+	@:noCompletion public function recordResidency(used:Int, idle:Int, activeSize:Float, idleSize:Float, excess:Float, evicted:Int):Void {
+		usedResources = used;
+		idleResources = idle;
+		activeBytes = activeSize;
+		idleBytes = idleSize;
+		overBudgetBytes = excess;
+		evictions = evicted;
+	}
+
 	@:noCompletion public function recordEffects(shadows:Int, sky:Int, bloom:Int, cached:Bool, bytes:Int, warning:String, particles:Int = 0):Void {
 		shadowDrawCalls = shadows;
 		skyDrawCalls = sky;
@@ -81,6 +98,7 @@ class RenderStats3D {
 		#if hxmaker_3d_profile
 		profile.reset();
 		#end
+		recordResidency(0, 0, 0, 0, 0, 0);
 		mainDrawCalls = triangles = vertexBuffers = depthBits = 0;
 		recordEffects(0, 0, 0, false, 0, null);
 		instancedDrawCalls = hardwareInstances = fallbackInstances = staticBatches = 0;

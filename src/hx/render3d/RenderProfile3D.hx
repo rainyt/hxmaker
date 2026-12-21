@@ -39,6 +39,13 @@ class RenderProfile3D {
 	public var textureBinds:Int = 0;
 	public var worldUpdates:Int = 0;
 	public var visitedNodes:Int = 0;
+	public var createdResources:Int = 0;
+	public var releasedResources:Int = 0;
+	public var reuploads:Int = 0;
+	public var reuploadTracking:Bool = false;
+	public var beforeCollectionBytes:Float = 0;
+	public var residencyMs:Float = 0;
+	public var stateQueries:Int = 0;
 	public var onFrame:RenderProfile3D->Void;
 	private var _last:Float = -1;
 	private var _start:Float;
@@ -69,6 +76,8 @@ class RenderProfile3D {
 		height = h;
 		queueMs = shadowMs = mainMs = effectsMs = stateMs = 0;
 		instanceUploadBytes = indexUploadBytes = vertexUploadBytes = textureUploadBytes = 0;
+		createdResources = releasedResources = reuploads = stateQueries = 0;
+		residencyMs = beforeCollectionBytes = 0;
 		shadowTriangles = programBinds = textureBinds = 0;
 		gpuMs = gpuFrame = -1;
 		gpuDisjoint = false;

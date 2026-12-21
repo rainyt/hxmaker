@@ -1,6 +1,7 @@
 package hx.light;
 
 import hx.material3d.Texture3D;
+import hx.material3d.CubeTexture3D;
 
 /** 可选的前向光照环境。局部光和主光共用一次网格提交。 */
 class Environment3D {
@@ -15,6 +16,12 @@ class Environment3D {
 	/** 启用渐变天空，可选提供等距柱状全景纹理。 */
 	public var skyEnabled:Bool = false;
 	public var skyTexture:Texture3D;
+	/** 六面立方体贴图优先于全景和渐变背景。 */
+	public var skyCube:CubeTexture3D;
+	/** 天空绕世界 Y 轴的旋转角度，单位为度。 */
+	public var skyRotationY:Float = 0;
+	public var skyExposure:Float = 1;
+	public var skyTint:Int = 0xffffff;
 	public var skyColor:Int = 0x162846;
 	public var horizonColor:Int = 0x7d99b2;
 	/** 线性雾。结束距离大于起始距离时启用。 */

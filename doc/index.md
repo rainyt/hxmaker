@@ -27,6 +27,10 @@ Hxmaker 是一个使用 **Haxe** 语言编写的统一 2D 游戏引擎。它将�
 ### 入门
 - [快速开始](getting-started.md) — 安装引擎、创建项目、编写 Hello World
 
+### 开发计划
+- [待开发清单](backlog.md) — 2D GPU 实例化、对照场景和兼容要求
+- [3D 后续任务](3d-roadmap.md) — 5.3 之后的性能、场景与角色交互计划
+
 ### 核心概念
 - [引擎架构](architecture.md) — 引擎生命周期、显示对象树、事件系统
 

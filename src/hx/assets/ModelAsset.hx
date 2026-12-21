@@ -64,7 +64,19 @@ class ModelAsset {
 		var uv:Array<Float> = [];
 		var skin:Array<Float> = [];
 		var normals:Array<Float> = p.normals.length == 0 ? null : [];
+		// 仅复用同一源索引，保留 UV 接缝、硬边和不同权重。无源法线时保留逐面法线。
+		var indices:Array<Int> = normals == null ? null : [];
+		var lookup:Array<Int> = indices == null ? null : [for (_ in 0...Std.int(p.positions.length / 3)) -1];
 		for (index in p.indices) {
+			if (lookup != null) {
+				var mapped:Int = lookup[index];
+				if (mapped >= 0) {
+					indices.push(mapped);
+					continue;
+				}
+				lookup[index] = Std.int(vertices.length / 4);
+				indices.push(lookup[index]);
+			}
 			var i:Int = index * 3;
 			vertices.push(p.positions[i]);
 			vertices.push(p.positions[i + 1]);
@@ -82,7 +94,8 @@ class ModelAsset {
 				for (j in 0...4) skin.push(p.weights[index * 4 + j]);
 			}
 		}
-		return new Geometry3D(vertices, uv, skin, normals);
+		if (indices != null && indices.length * 4 == vertices.length) indices = null;
+		return new Geometry3D(vertices, uv, skin, normals, indices);
 	}
 
 	public function instantiate(sceneIndex:Int = -1):Model3D {

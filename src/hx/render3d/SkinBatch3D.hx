@@ -8,18 +8,22 @@ import hx.material3d.Material3D;
 class SkinBatchLayout3D {
 	public var indices(default, null):Array<Int> = [];
 	public var slots(default, null):Array<Int> = [];
-	/** 每个网格的起始顶点，最后一个元素为整批顶点数。 */
+	/** 每个网格的起始绘制元素，索引与展开路径共用同一顺序。 */
 	public var offsets(default, null):Array<Int> = [0];
 	public var sections(default, null):Array<SkinBatchLayout3D> = [];
 	public var vertexCount(default, null):Int = 0;
+	public var elementCount(default, null):Int = 0;
+	public var indexed(default, null):Bool = false;
 
 	private function new() {}
 
-	private function append(index:Int, count:Int, slot:Int):Void {
+	private function append(index:Int, mesh:Mesh3D, slot:Int):Void {
 		indices.push(index);
 		slots.push(slot);
-		vertexCount += count;
-		offsets.push(vertexCount);
+		vertexCount += mesh.geometry.vertexCount;
+		elementCount += mesh.geometry.elementCount;
+		if (mesh.geometry.indexed) indexed = true;
+		offsets.push(elementCount);
 	}
 
 	/** glTF 蒙皮部件直接位于模型下，只有同一骨架和同一顶点格式才可合并。 */
@@ -47,8 +51,8 @@ class SkinBatchLayout3D {
 					materials.push(material);
 					layout.sections.push(new SkinBatchLayout3D());
 				}
-				layout.append(index, mesh.geometry.vertexCount, slot);
-				layout.sections[slot].append(index, mesh.geometry.vertexCount, 0);
+				layout.append(index, mesh, slot);
+				layout.sections[slot].append(index, mesh, 0);
 				index++;
 			}
 			if (layout.indices.length > 1) {

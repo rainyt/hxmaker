@@ -12,6 +12,13 @@ class Scene3D {
 
 	/** 关闭后，改变场景内容时调用 requestRender。二维重绘仍会重画主场景。 */
 	public var autoRender:Bool = true;
+	/** 默认复用索引。关闭时仅在上传阶段展开顶点，供兼容性和性能对照。 */
+	public var useIndices(default, set):Bool = true;
+
+	private function set_useIndices(value:Bool):Bool {
+		if (useIndices != value) requestRender();
+		return useIndices = value;
+	}
 
 	/** 留空时沿用无光照直绘，不创建灯光、天空或阴影资源。 */
 	public var environment(default, set):hx.light.Environment3D;

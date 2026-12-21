@@ -7,26 +7,41 @@ class Geometry3D {
 	private var _data:Array<Float>;
 	private var _normals:Array<Float>;
 	private var _radial:Bool = false;
+	private var _indices:Array<Int>;
+	/** 按三角形顺序提交的元素数。索引几何与 vertexCount 分开计数。 */
+	public var elementCount(default, null):Int;
+	public var indexed(get, never):Bool;
+	private inline function get_indexed():Bool return _indices != null;
+	public inline function indexAt(i:Int):Int return _indices == null ? i : _indices[i];
 
 	/** 首次光照上传时生成缺失法线。球体使用径向法线，普通三角形使用面法线。 */
 	public function normals():Array<Float> {
 		if (_normals != null) return _normals;
-		_normals = [];
-		for (triangle in 0...Std.int(vertexCount / 3)) {
-			var a:Int = triangle * 12;
-			var ax:Float = _data[a + 4] - _data[a], ay:Float = _data[a + 5] - _data[a + 1], az:Float = _data[a + 6] - _data[a + 2];
-			var bx:Float = _data[a + 8] - _data[a], by:Float = _data[a + 9] - _data[a + 1], bz:Float = _data[a + 10] - _data[a + 2];
-			for (c in 0...3) {
-				var i:Int = a + 4 * c;
-				var x:Float = _radial ? _data[i] : ay * bz - az * by;
-				var y:Float = _radial ? _data[i + 1] : az * bx - ax * bz;
-				var z:Float = _radial ? _data[i + 2] : ax * by - ay * bx;
-				var length:Float = Math.sqrt(x * x + y * y + z * z);
-				if (length < 1e-15) { z = 1; length = 1; }
-				_normals.push(x / length);
-				_normals.push(y / length);
-				_normals.push(z / length);
+		_normals = [for (_ in 0...(vertexCount * 3)) 0.0];
+		if (!_radial) {
+			for (triangle in 0...Std.int(elementCount / 3)) {
+				var t:Int = triangle * 3;
+				var a:Int = indexAt(t) * 4, b:Int = indexAt(t + 1) * 4, c:Int = indexAt(t + 2) * 4;
+				var ax:Float = _data[b] - _data[a], ay:Float = _data[b + 1] - _data[a + 1], az:Float = _data[b + 2] - _data[a + 2];
+				var bx:Float = _data[c] - _data[a], by:Float = _data[c + 1] - _data[a + 1], bz:Float = _data[c + 2] - _data[a + 2];
+				for (corner in 0...3) {
+					var i:Int = indexAt(t + corner) * 3;
+					_normals[i] += ay * bz - az * by;
+					_normals[i + 1] += az * bx - ax * bz;
+					_normals[i + 2] += ax * by - ay * bx;
+				}
 			}
+		}
+		for (i in 0...vertexCount) {
+			var j:Int = i * 3;
+			var x:Float = _radial ? _data[i * 4] : _normals[j];
+			var y:Float = _radial ? _data[i * 4 + 1] : _normals[j + 1];
+			var z:Float = _radial ? _data[i * 4 + 2] : _normals[j + 2];
+			var length:Float = Math.sqrt(x*x + y*y + z*z);
+			if (length < 1e-15) { z = 1; length = 1; }
+			_normals[j] = x / length;
+			_normals[j+1] = y / length;
+			_normals[j+2] = z / length;
 		}
 		return _normals;
 	}
@@ -36,9 +51,16 @@ class Geometry3D {
 	public var vertexCount(default, null):Int;
 	public var bounds(default, null):Bounds3D;
 
-	public function new(vertices:Array<Float>, uvs:Array<Float> = null, influences:Array<Float> = null, normals:Array<Float> = null) {
-		if (vertices == null || vertices.length == 0 || vertices.length % 12 != 0)
+	public function new(vertices:Array<Float>, uvs:Array<Float> = null, influences:Array<Float> = null, normals:Array<Float> = null, indices:Array<Int> = null) {
+		if (vertices == null || vertices.length == 0 || vertices.length % 4 != 0)
 			throw "几何数据必须由完整三角形组成";
+		elementCount = indices == null ? Std.int(vertices.length / 4) : indices.length;
+		if (elementCount == 0 || elementCount % 3 != 0) throw "三角形元素数量必须是三的倍数";
+		if (indices != null) {
+			var limit:Int = Std.int(vertices.length / 4);
+			for (id in indices) if (id < 0 || id >= limit) throw "三维几何索引越界";
+			_indices = indices.copy();
+		}
 		var minX:Float = vertices[0], maxX:Float = minX;
 		var minY:Float = vertices[1], maxY:Float = minY;
 		var minZ:Float = vertices[2], maxZ:Float = minZ;
@@ -79,8 +101,11 @@ class Geometry3D {
 	public static function box(width:Float = 1, height:Float = 1, depth:Float = 1):Geometry3D {
 		if (!(width > 0 && height > 0 && depth > 0)) throw "长方体尺寸必须为正";
 		var vertices:Array<Float> = [];
+		var indices:Array<Int> = [];
 		function face(a:Int, b:Int, c:Int, d:Int, light:Float):Void {
-			for (corner in [a, b, c, a, c, d]) {
+			var base:Int = Std.int(vertices.length / 4);
+			for (id in [0,1,2,0,2,3]) indices.push(base + id);
+			for (corner in [a, b, c, d]) {
 				vertices.push(((corner & 1) - 0.5) * width);
 				vertices.push((((corner >> 1) & 1) - 0.5) * height);
 				vertices.push((((corner >> 2) & 1) - 0.5) * depth);
@@ -93,7 +118,7 @@ class Geometry3D {
 		face(5, 1, 3, 7, 0.55);
 		face(6, 7, 3, 2, 1);
 		face(0, 1, 5, 4, 0.42);
-		return new Geometry3D(vertices);
+		return new Geometry3D(vertices, null, null, null, indices);
 	}
 
 	/** 位于 XY 平面，正面朝向正 Z。 */
@@ -102,20 +127,21 @@ class Geometry3D {
 		var x:Float = width * 0.5, y:Float = height * 0.5;
 		return new Geometry3D([
 			-x, -y, 0., 1., x, -y, 0., 1., x, y, 0., 1.,
-			-x, -y, 0., 1., x, y, 0., 1., -x, y, 0., 1.
-		], [0., 1., 1., 1., 1., 0., 0., 1., 1., 0., 0., 0.]);
+			-x, y, 0., 1.
+		], [0., 1., 1., 1., 1., 0., 0., 0.], null, null, [0,1,2,0,2,3]);
 	}
 
 	/** 经纬球体。只计算一份经线，首尾复用相同坐标，极点处跳过退化三角形。 */
 	public static function sphere(radius:Float = 0.5, segments:Int = 24, rings:Int = 16):Geometry3D {
 		if (!(radius > 0 && Math.isFinite(radius)) || segments < 3 || rings < 2) throw "球体半径或细分数无效";
-		var vertices:Array<Float> = [];
+		var indices:Array<Int> = [];
 		var grid:Array<Float> = [];
 		for (row in 0...(rings + 1)) {
 			var latitude:Float = Math.PI * (row / rings - 0.5);
 			var y:Float = Math.sin(latitude);
 			var r:Float = row == 0 || row == rings ? 0 : Math.cos(latitude);
-			for (col in 0...segments) {
+			var columns:Int = row == 0 || row == rings ? 1 : segments;
+			for (col in 0...columns) {
 				var angle:Float = 2 * Math.PI * col / segments;
 				var x:Float = r * Math.cos(angle), z:Float = r * Math.sin(angle);
 				grid.push(x * radius);
@@ -125,7 +151,8 @@ class Geometry3D {
 			}
 		}
 		function emit(index:Int):Void {
-			for (channel in 0...4) vertices.push(grid[index * 4 + channel]);
+			// 两极各保留一个顶点，所有经线共享。
+			indices.push(index < segments ? 0 : index >= rings * segments ? 1 + (rings - 1) * segments : index - segments + 1);
 		}
 		for (row in 0...rings) {
 			for (col in 0...segments) {
@@ -143,7 +170,7 @@ class Geometry3D {
 				}
 			}
 		}
-		var result:Geometry3D = new Geometry3D(vertices);
+		var result:Geometry3D = new Geometry3D(grid, null, null, null, indices);
 		result._radial = true;
 		return result;
 	}

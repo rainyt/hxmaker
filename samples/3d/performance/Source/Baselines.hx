@@ -1,0 +1,87 @@
+package;
+
+import haxe.Json;
+import js.Browser;
+import js.html.Blob;
+import js.html.URL;
+
+/** 本机只保存最近 30 组。导出包含当前会话中仍保留的逐秒记录。 */
+class Baselines {
+	private static inline var KEY:String = "hxmaker.3d.lab.v1";
+	private var _records:Array<Dynamic> = [];
+	public var build(default, null):Dynamic = BuildInfo.metadata();
+
+	public function new() {
+		Panel.text("build", 'hxmaker ${build.core}  /  OpenFL 后端 ${build.backend}  ·  ${build.debug ? "调试构建" : "发布构建"}');
+		try {
+			var raw:String = Browser.window.localStorage.getItem(KEY);
+			if (raw != null) {
+				var data:Dynamic = Json.parse(raw);
+				if (Std.isOfType(data, Array)) {
+					var entries:Array<Dynamic> = data;
+					for (entry in entries) if (entry != null && entry.config != null && entry.frameMs != null && entry.renderMs != null && entry.runtime != null
+						&& Cases.kinds.indexOf(entry.config.kind) >= 0 && entry.signature != null) _records.push(entry);
+				}
+			}
+		} catch (_:Dynamic) {}
+		Panel.el("export").onclick = function(_) download();
+		refresh();
+	}
+
+	public function save(result:Dynamic):Void {
+		result.build = build;
+		for (old in _records) {
+			if (old.signature == result.signature && old.warning == null && result.warning == null && old.frameMs.p95 > 0) {
+				result.reference = old.started;
+				result.delta = 100 * (result.frameMs.p95 / old.frameMs.p95 - 1);
+				break;
+			}
+		}
+		_records.unshift(result);
+		if (_records.length > 30) _records.pop();
+		try {
+			Browser.window.localStorage.setItem(KEY, Json.stringify(_records));
+		} catch (_:Dynamic) {
+			Panel.text("historyInfo", "本机存储不可用，请在关闭前导出");
+		}
+		refresh();
+	}
+
+	private function refresh():Void {
+		Panel.input("export").disabled = _records.length == 0;
+		Panel.el("empty").hidden = _records.length != 0;
+		var body:js.html.Element = Panel.el("history");
+		body.textContent = "";
+		for (r in _records) {
+			var row:js.html.Element = Browser.document.createElement("tr");
+			var c:CaseConfig = r.config;
+			var detail:String = Cases.label(c);
+			if (Cases.actor(c.kind)) detail += " · " + (c.batch == "multi" ? "多纹理" : c.batch == "off" ? "无合批" : "同材质") + " · " + Std.string(r.runtime.actualSkin ?? c.skin).toUpperCase();
+			if (c.lighting) detail += c.shadow > 0 ? ' · 阴影 ${c.shadow}' : " · 光照";
+			if (c.bloom) detail += " · 泛光";
+			if (!c.animation && Cases.actor(c.kind)) detail += " · 静止";
+			detail += " · " + r.runtime.duration;
+			if (r.warning != null) detail += " · 降级";
+			var fields:Array<String> = [r.started, detail, Std.string(r.frames), Panel.fmt(r.fps,1), Panel.fmt(r.frameMs.p95) + " ms",
+				Panel.fmt(r.renderMs.mean) + " ms", r.gpuMs == null ? "—" : Panel.fmt(r.gpuMs.mean) + " ms",
+				Panel.mib(r.peakBytes) + " MiB", r.delta == null ? "—" : (r.delta > 0 ? "+" : "") + Panel.fmt(r.delta,1) + "%"];
+			for (field in fields) {
+				var cell:js.html.Element = Browser.document.createElement("td");
+				cell.textContent = field;
+				row.appendChild(cell);
+			}
+			row.title = Json.stringify({build:r.build, config:c, warning:r.warning, reference:r.reference});
+			body.appendChild(row);
+		}
+	}
+
+	private function download():Void {
+		var content:String = Json.stringify({schema:"hxmaker-3d-profile-v1", exported:Date.now().toString(), records:_records}, null, "  ");
+		var url:String = URL.createObjectURL(new Blob([content], {type:"application/json"}));
+		var a:js.html.AnchorElement = Browser.document.createAnchorElement();
+		a.href = url;
+		a.download = "hxmaker-3d-" + Date.now().toString().split(":").join("-").split(" ").join("-") + ".json";
+		a.click();
+		Browser.window.setTimeout(function() URL.revokeObjectURL(url), 1000);
+	}
+}

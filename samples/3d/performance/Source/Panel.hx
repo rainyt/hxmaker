@@ -1,0 +1,187 @@
+package;
+
+import hx.render3d.RenderProfile3D;
+import hx.render3d.RenderStats3D;
+import js.Browser;
+import js.html.CanvasElement;
+import js.html.Element;
+import js.html.InputElement;
+import js.html.SelectElement;
+
+/** DOM 与趋势图限频刷新，三维帧回调只写入固定长度的环形记录。 */
+class Panel {
+	private static inline var SIZE:Int = 120;
+	private var _rows:Array<Array<Float>> = [for (_ in 0...SIZE) [for (_ in 0...12) 0.0]];
+	private var _next:Int = 0;
+	private var _length:Int = 0;
+	private var _chart:CanvasElement;
+	private var _last:RenderStats3D;
+	private var _ui:Int = 0;
+	private var _lastGpu:Int = -1;
+	private var _ms:Array<String> = ["更新 CPU","　其中动画","渲染 CPU","　队列与裁剪","　主场景提交","　阴影提交","　天空与特效","　状态保护","GPU 三维绘制"];
+
+	public static inline function el(id:String):Element return Browser.document.getElementById(id);
+	public static inline function input(id:String):InputElement return cast el(id);
+	public static inline function select(id:String):SelectElement return cast el(id);
+	public static function text(id:String, value:String):Void {
+		var node:Element = el(id);
+		if (node.textContent != value) node.textContent = value;
+	}
+	public static inline function fmt(value:Float, precision:Int = 2):String return js.Syntax.code("{0}.toFixed({1})", value, precision);
+	public static inline function mib(bytes:Float):String return fmt(bytes / 1048576);
+	public static function option(id:String, value:String, label:String):Void {
+		var item:js.html.OptionElement = Browser.document.createOptionElement();
+		item.value = value;
+		item.textContent = label;
+		select(id).appendChild(item);
+	}
+
+	public function new() {
+		_chart = cast el("chart");
+		for (i in 0...Cases.kinds.length) option("kind", Cases.kinds[i], Cases.names[i]);
+		rows("timings", _ms);
+		rows("draw", ["主场景 / 阴影","天空 / 粒子 / 泛光","合批节省 / 多纹理批次","网格程序 / 纹理绑定","二维绘制估计","阴影图"]);
+		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO"]);
+		rows("buffers", ["顶点缓冲 / 纹理数量","顶点缓冲 MiB","纹理含多级贴图 MiB","效果目标 MiB","顶点上传 KiB/帧","纹理上传 KiB/帧"]);
+		scaleView();
+		Browser.window.addEventListener("resize", onResize);
+	}
+
+	private function onResize(_:js.html.Event):Void {
+		scaleView();
+	}
+
+	public function dispose():Void {
+		Browser.window.removeEventListener("resize", onResize);
+	}
+
+	private function scaleView():Void {
+		el("stage").style.transform = "scale(" + el("surface").clientWidth / 960 + ")";
+	}
+
+	private function rows(id:String, names:Array<String>):Void {
+		for (i in 0...names.length) {
+			var row:Element = Browser.document.createDivElement();
+			row.className = "row";
+			row.textContent = names[i];
+			var number:Element = Browser.document.createElement("b");
+			number.id = id + i;
+			number.textContent = "—";
+			row.appendChild(number);
+			el(id).appendChild(row);
+		}
+	}
+
+	public function reset(config:CaseConfig):Void {
+		_next = _length = 0;
+		_last = null;
+		_lastGpu = -1;
+		text("caseName", Cases.label(config));
+	}
+
+	public function push(world:BenchmarkWorld, p:RenderProfile3D, ui:Int, animation:Float):Void {
+		_last = world.scene.stats;
+		_ui = ui;
+		var row:Array<Float> = _rows[_next];
+		row[0] = p.frameMs;
+		row[1] = p.updateMs;
+		row[2] = animation;
+		row[3] = p.renderMs;
+		row[4] = p.queueMs;
+		row[5] = p.mainMs;
+		row[6] = p.shadowMs;
+		row[7] = p.effectsMs;
+		row[8] = p.stateMs;
+		row[9] = -1;
+		row[10] = p.vertexUploadBytes;
+		row[11] = p.textureUploadBytes;
+		if (p.gpuFrame >= 0 && p.frame - p.gpuFrame <= _length && p.frame - p.gpuFrame < SIZE) {
+			_rows[(_next + SIZE - (p.frame - p.gpuFrame)) % SIZE][9] = p.gpuMs;
+			_lastGpu = p.gpuFrame;
+		}
+		_next = (_next + 1) % SIZE;
+		if (_length < SIZE) _length++;
+	}
+
+	public function paint():Void {
+		if (_last == null || _length == 0) return;
+		var s:RenderStats3D = _last;
+		var p:RenderProfile3D = s.profile;
+		var sum:Array<Float> = [for (_ in 0...12) 0.0];
+		var times:Array<Float> = [];
+		var samples:Int = 0;
+		for (i in 0..._length) {
+			var row:Array<Float> = _rows[i];
+			times.push(row[0]);
+			for (k in 0...12) if (row[k] >= 0) sum[k] += row[k];
+			if (row[9] >= 0) samples++;
+		}
+		times.sort(function(a:Float,b:Float):Int return a < b ? -1 : a > b ? 1 : 0);
+		text("tail", 'P95  ${fmt(times[Math.ceil(_length * 0.95) - 1])} ms   ·   P99  ${fmt(times[Math.ceil(_length * 0.99) - 1])} ms');
+		text("fps", sum[0] > 0 ? fmt(1000 * _length / sum[0], 1) : "—");
+		text("frame", fmt(sum[0] / _length));
+		text("calls", Std.string(s.drawCalls));
+		text("memory", mib(Recorder.memory(p, s)));
+		text("resolution", p.width + " × " + p.height);
+		for (i in 0...8) text("timings" + i, fmt(sum[i + 1] / _length));
+		text("timings8", !p.gpuEnabled ? "已关闭" : s.drawCalls == 0 ? "无提交" : !p.gpuSupported ? "不可用" :
+			samples > 0 && _lastGpu >= 0 ? fmt(sum[9] / samples) : "等待结果");
+		text("draw0", s.mainDrawCalls + " / " + s.shadowDrawCalls);
+		text("draw1", s.skyDrawCalls + " / " + s.particleDrawCalls + " / " + s.bloomDrawCalls);
+		text("draw2", s.savedDrawCalls + " / " + s.multiTextureBatches);
+		text("draw3", p.programBinds + " / " + p.textureBinds);
+		text("draw4", Std.string(_ui));
+		text("draw5", p.shadowSize == 0 ? "未启用" : p.shadowSize + (s.shadowCached ? " · 复用" : " · 更新"));
+		text("nodes0", s.visibleMeshes + " / " + s.culledMeshes);
+		text("nodes1", p.visitedNodes + " / " + p.worldUpdates);
+		text("nodes2", s.triangles + " / " + p.shadowTriangles);
+		text("nodes3", s.gpuSkinnedMeshes + " / " + s.cpuSkinnedMeshes);
+		text("nodes4", s.transparentMeshes + " / " + p.particles);
+		text("nodes5", s.depthBits + " / " + (p.vao ? "启用" : "回退"));
+		text("buffers0", s.vertexBuffers + " / " + s.textures);
+		text("buffers1", mib(p.vertexBytes));
+		text("buffers2", mib(p.textureBytes));
+		text("buffers3", mib(s.targetBytes));
+		text("buffers4", fmt(sum[10] / _length / 1024));
+		text("buffers5", fmt(sum[11] / _length / 1024));
+		plot(times[times.length - 1]);
+	}
+
+	private function plot(peak:Float):Void {
+		var w:Int = _chart.clientWidth, h:Int = _chart.clientHeight;
+		if (w <= 50 || h <= 35) return;
+		var ratio:Float = Math.min(2, Browser.window.devicePixelRatio);
+		if (_chart.width != Std.int(w * ratio) || _chart.height != Std.int(h * ratio)) {
+			_chart.width = Std.int(w * ratio);
+			_chart.height = Std.int(h * ratio);
+		}
+		var ctx:js.html.CanvasRenderingContext2D = _chart.getContext2d();
+		ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+		ctx.clearRect(0, 0, w, h);
+		ctx.font = "11px monospace";
+		var high:Float = Math.max(33.333, Math.ceil(peak / 16.667) * 16.667);
+		for (i in 0...5) {
+			var y:Float = 9 + (h - 20) * i / 4;
+			ctx.fillStyle = "#849aae";
+			ctx.fillText(fmt(high * (4 - i) / 4, 1), 0, y + 4);
+			ctx.strokeStyle = "#27374a";
+			ctx.beginPath();
+			ctx.moveTo(46, y);
+			ctx.lineTo(w, y);
+			ctx.stroke();
+		}
+		for (key in [0,3,9]) {
+			ctx.strokeStyle = key == 0 ? "#62e2c5" : key == 3 ? "#8bafff" : "#ffc389";
+			ctx.lineWidth = 1.7;
+			ctx.beginPath();
+			for (i in 0..._length) {
+				var value:Float = _rows[(_next + SIZE - _length + i) % SIZE][key];
+				if (value < 0) continue;
+				var x:Float = w - (w - 46) * (_length - i - 1) / (SIZE - 1);
+				var y:Float = h - 11 - (h - 20) * Math.min(1, value / high);
+				ctx.lineTo(x, y);
+			}
+			ctx.stroke();
+		}
+	}
+}

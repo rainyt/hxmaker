@@ -1,0 +1,304 @@
+package;
+
+import haxe.Json;
+import hx.assets.Assets;
+import hx.assets.AssetObject;
+import hx.core.Hxmaker;
+import hx.core.Render;
+import hx.display.Stage;
+import hx.events.FutureErrorEvent;
+import hx.render3d.RenderProfile3D;
+import js.Browser;
+
+/** 只在用户明确启动后采样。切换负载、建模、预热和保存报告都排除在采样窗口之外。 */
+class GameStage extends Stage {
+	private static inline var WARMUP:Float = 2000;
+	private var _assets:Assets = new Assets();
+	private var _world:BenchmarkWorld;
+	private var _panel:Panel;
+	private var _history:Baselines;
+	private var _config:CaseConfig;
+	private var _plan:Array<CaseConfig> = [];
+	private var _recorder:Recorder;
+	private var _index:Int = 0;
+	private var _seconds:Int = 15;
+	private var _phase:String = "idle";
+	private var _elapsed:Float = 0;
+	private var _skip:Bool = true;
+	private var _width:Int;
+	private var _height:Int;
+	private var _rendererName:String;
+	private var _timer:Int;
+	private var _api:String;
+	private var _lastFrameAt:Float;
+	private var _lastWarning:String;
+	private var _disposed:Bool = false;
+
+	override public function onStageInit():Void {
+		super.onStageInit();
+		_panel = new Panel();
+		_history = new Baselines();
+		_api = "WebGL";
+		var canvas:js.html.CanvasElement = cast Panel.el("stage").querySelector("canvas");
+		if (canvas != null) {
+			var gl:Dynamic = canvas.getContext("webgl2");
+			if (gl != null) _api = "WebGL 2";
+			else {
+				gl = canvas.getContext("webgl");
+				_api = gl == null ? "无 WebGL" : "WebGL 1";
+			}
+			if (gl != null) _rendererName = Std.string(gl.getParameter(gl.RENDERER));
+			canvas.addEventListener("webglcontextlost", function(_) interrupt("图形上下文已丢失"));
+			canvas.addEventListener("webglcontextrestored", function(_) { if (_world != null && !_disposed) resetWindow(); });
+		}
+		Panel.text("api", _api);
+		Panel.select("kind").onchange = function(_) choose(Cases.preset(Panel.select("kind").value));
+		for (id in ["count","batch","skin","animation","lighting","shadow","bloom","gpuTimer"])
+			Panel.el(id).onchange = function(_) change();
+		Panel.el("scope").onchange = Panel.el("duration").onchange = function(_) idleHint();
+		Panel.el("reset").onclick = function(_) {
+			Panel.select("scope").value = "one";
+			Panel.select("duration").value = "15";
+			choose(Cases.preset("actors"));
+		};
+		Panel.el("run").onclick = function(_) {
+			if (_phase == "idle") start();
+			else interrupt("采样已停止。已完成项目保留，当前项目未写入。");
+		};
+		Browser.document.addEventListener("visibilitychange", visibility);
+		_assets.loadModel("assets/robot.glb");
+		_assets.onComplete(loaded);
+		_assets.onError(function(err:FutureErrorEvent):Void {
+			_assets.stop();
+			warn("模型加载失败，请刷新重试。" + err.error);
+		});
+		_assets.start();
+	}
+
+	private function loaded(result:AssetObject<Assets>):Void {
+		if (_disposed) { _assets.clean(); return; }
+		_world = new BenchmarkWorld(this, result.data.getModel("robot"));
+		_world.scene.stats.profile.onFrame = sample;
+		var query:js.html.URLSearchParams = new js.html.URLSearchParams(Browser.window.location.search);
+		var kind:String = query.get("case");
+		var c:CaseConfig = Cases.preset(Cases.kinds.indexOf(kind) < 0 ? "actors" : kind);
+		var count:Null<Int> = Std.parseInt(query.get("count") ?? "");
+		if (count != null && Cases.levels[Cases.kinds.indexOf(c.kind)].indexOf(count) >= 0) c.count = count;
+		choose(c);
+		lock(false);
+		_timer = Browser.window.setInterval(paint, 300);
+	}
+
+	private function choose(c:CaseConfig, displayOnly:Bool = false):Void {
+		Panel.select("kind").value = c.kind;
+		var i:Int = Cases.kinds.indexOf(c.kind);
+		Panel.text("unit", Cases.units[i]);
+		Panel.el("count").textContent = "";
+		for (n in Cases.levels[i]) Panel.option("count", Std.string(n), Std.string(n));
+		Panel.select("count").value = Std.string(c.count);
+		Panel.select("batch").value = c.batch;
+		Panel.select("skin").value = c.skin;
+		Panel.select("shadow").value = Std.string(c.shadow);
+		Panel.input("animation").checked = c.animation;
+		Panel.input("lighting").checked = c.lighting;
+		Panel.input("bloom").checked = c.bloom;
+		Panel.input("gpuTimer").checked = c.gpuTimer;
+		if (!displayOnly) change();
+	}
+
+	private function change():Void {
+		var kind:String = Panel.select("kind").value;
+		var actor:Bool = Cases.actor(kind);
+		var noLights:Bool = kind == "empty" || kind == "particles" || kind == "cycle";
+		Panel.input("lighting").disabled = noLights;
+		var lit:Bool = !noLights && Panel.input("lighting").checked;
+		Panel.select("count").disabled = kind == "empty";
+		Panel.select("batch").disabled = Panel.select("skin").disabled = !actor;
+		Panel.select("shadow").disabled = Panel.input("bloom").disabled = !lit;
+		Panel.input("animation").disabled = !actor && kind != "particles" && kind != "culling";
+		_config = {
+			kind:kind, count:Std.parseInt(Panel.select("count").value), batch:Panel.select("batch").value, skin:Panel.select("skin").value,
+			animation:Panel.input("animation").checked, lighting:lit, shadow:lit ? Std.parseInt(Panel.select("shadow").value) : 0,
+			bloom:lit && Panel.input("bloom").checked, gpuTimer:Panel.input("gpuTimer").checked
+		};
+		if (_world != null) {
+			_world.configure(_config);
+			resetWindow();
+			idleHint();
+		}
+	}
+
+	private function idleHint():Void {
+		if (_config == null) return;
+		var all:Bool = Panel.select("scope").value == "suite";
+		var cycle:Bool = !all && _config.kind == "cycle";
+		Panel.select("duration").disabled = cycle;
+		Panel.text("status", cycle ? "手动启动后创建和释放角色 100 轮。" : all ?
+			"11 项固定负载，每项先预热 2 秒。" : "预热 2 秒，完成后自动保存本机基线。");
+	}
+
+	private function resetWindow():Void {
+		_skip = true;
+		_lastFrameAt = RenderProfile3D.now();
+		_panel.reset(_world.config);
+	}
+
+	private function lock(active:Bool):Void {
+		Panel.el("live").innerHTML = active ? "<i></i>采样任务" : "<i></i>实时预览";
+		Panel.input("options").disabled = active;
+		Panel.input("reset").disabled = active;
+		Panel.input("run").disabled = false;
+		Panel.input("export").disabled = active || Panel.el("history").childElementCount == 0;
+		Panel.el("run").className = active ? "running" : "";
+		Panel.text("run", active ? "■　停止采样" : "▶　开始采样");
+	}
+
+	private function start():Void {
+		if (_world == null || _world.scene.stats.lastError != null) return;
+		_seconds = Std.parseInt(Panel.select("duration").value);
+		_plan = Panel.select("scope").value == "suite" ? Cases.suite(_config.gpuTimer) : [_config];
+		_index = 0;
+		lock(true);
+		prepare();
+	}
+
+	private function prepare():Void {
+		_phase = "warm";
+		_elapsed = 0;
+		if (_plan.length > 1) choose(_plan[_index], true);
+		_world.configure(_plan[_index]);
+		resetWindow();
+		progress();
+	}
+
+	private function sample(p:RenderProfile3D):Void {
+		_lastFrameAt = RenderProfile3D.now();
+		var animation:Float = _world.takeAnimationMs();
+		if (Browser.document.hidden || _disposed) return;
+		if (_skip || p.frameMs <= 0) {
+			_skip = false;
+			return;
+		}
+		var engineRender:Render = cast Hxmaker.engine.renderer;
+		_panel.push(_world, p, engineRender.drawCall, animation);
+		if (_phase == "idle" || _phase == "finish") return;
+		_elapsed += p.frameMs;
+		switch (_phase) {
+			case "warm":
+				if (_elapsed >= WARMUP) {
+					_elapsed = 0;
+					_recorder = new Recorder();
+					_width = p.width;
+					_height = p.height;
+					_world.recycling = _world.config.kind == "cycle";
+					_phase = "record";
+				}
+			case "record":
+				if (p.width != _width || p.height != _height) {
+					cancelLater("渲染尺寸发生变化，本项未写入基线。");
+					return;
+				}
+				_recorder.sample(_world, p, engineRender.drawCall, animation);
+				if (_world.recycling ? _world.cycles >= 100 : _elapsed >= _seconds * 1000) {
+					_world.recycling = false;
+					_elapsed = 0;
+					_phase = "drain";
+				}
+			case "drain":
+				_recorder.gpu(p);
+				if (!p.gpuEnabled || !p.gpuSupported || _elapsed >= 300) {
+					_phase = "finish";
+					Browser.window.setTimeout(complete, 0);
+				}
+		}
+	}
+
+	private function complete():Void {
+		if (_disposed || _phase != "finish") return;
+		var p:RenderProfile3D = _world.scene.stats.profile;
+		var actualSkin:String = _recorder.sawGpu ? (_recorder.sawCpu ? "mixed" : "gpu") : _recorder.sawCpu ? "cpu" : "none";
+		var runtime:Dynamic = {
+			actualSkin:actualSkin, multiTextureUsed:_recorder.sawMulti,
+			width:p.width, height:p.height, api:_api, renderer:_rendererName, depthBits:_world.scene.stats.depthBits, vao:p.vao,
+			devicePixelRatio:Browser.window.devicePixelRatio, browser:Browser.navigator.userAgent, gpuTimer:p.gpuSupported,
+			warmupMs:WARMUP, duration:_world.config.kind == "cycle" ? "100轮" : _seconds + "秒"
+		};
+		var c:CaseConfig = _world.config;
+		var signature:String = Json.stringify([c.kind,c.count,c.batch,c.skin,c.animation,c.shadow,c.lighting,c.bloom,c.gpuTimer,
+			_width,_height,_api,_rendererName,runtime.devicePixelRatio,runtime.browser,p.vao,runtime.depthBits,p.gpuSupported,
+			runtime.duration,_history.build.debug,actualSkin,_recorder.sawMulti]);
+		var result:Dynamic = _recorder.finish(_world, runtime, signature);
+		_history.save(result);
+		_index++;
+		if (_index < _plan.length) {
+			lock(true);
+			prepare();
+			return;
+		}
+		if (_world.config.kind == "cycle") {
+			end('已完成 ${result.cycles} 轮，最后一次释放后剩余 ${Panel.mib(result.lastEmptyBytes)} MiB。');
+		} else end('已保存 ${_plan.length} 项记录，可在下方查看或导出。');
+	}
+
+	private function cancelLater(reason:String):Void {
+		_phase = "finish";
+		Browser.window.setTimeout(function() interrupt(reason), 0);
+	}
+
+	private function interrupt(reason:String):Void {
+		if (_world == null || _disposed) return;
+		if (_phase != "idle") end(reason);
+		resetWindow();
+	}
+
+	private function end(message:String):Void {
+		_phase = "idle";
+		_recorder = null;
+		_world.recycling = false;
+		if (_world.config != _config || _config.kind == "cycle") {
+			choose(_config);
+		}
+		lock(false);
+		Panel.text("status", message);
+		Panel.el("progress").style.width = "0%";
+	}
+
+	private function visibility(_:js.html.Event):Void {
+		if (_world != null) interrupt("页面切到后台，停止本项采样，已完成的记录保留。");
+	}
+
+	private function progress():Void {
+		var cycle:Bool = _world.config.kind == "cycle";
+		var ratio:Float = _phase == "warm" ? 0 : _phase == "record" ? (cycle ? _world.cycles / 100 : _elapsed / (_seconds * 1000)) : 1;
+		var state:String = _phase == "warm" ? "预热中" : _phase == "record" ? (cycle ? '循环 ${_world.cycles} / 100' : '采样 ${Panel.fmt(_elapsed/1000,1)} / ${_seconds} 秒') : "收集结果";
+		Panel.text("status", '${_index + 1} / ${_plan.length} · ${Cases.label(_world.config)} · ${state}');
+		Panel.el("progress").style.width = (100 * (_index + Math.min(1, ratio)) / _plan.length) + "%";
+	}
+
+	private function warn(value:String):Void {
+		if (value == _lastWarning) return;
+		_lastWarning = value;
+		Panel.el("warning").hidden = value == null;
+		Panel.text("warning", value ?? "");
+	}
+
+	private function paint():Void {
+		if (_disposed || Browser.document.hidden) return;
+		var error:String = _world.scene.stats.lastError;
+		if (error != null && _phase != "idle") interrupt("渲染失败，本项未写入。");
+		if (_phase != "idle" && RenderProfile3D.now() - _lastFrameAt > 10000) interrupt("长时间没有收到新帧，本项未写入。");
+		warn(error ?? _world.scene.stats.effectWarning);
+		if (_phase != "idle") progress();
+		_panel.paint();
+	}
+
+	override public function dispose():Void {
+		_disposed = true;
+		Browser.window.clearInterval(_timer);
+		Browser.document.removeEventListener("visibilitychange", visibility);
+		if (_panel != null) _panel.dispose();
+		if (_world != null) _world.dispose();
+		_assets.clean();
+		super.dispose();
+	}
+}

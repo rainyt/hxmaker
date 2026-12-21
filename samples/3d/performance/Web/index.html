@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>hxmaker · 3D 性能实验室</title>
+<link rel="stylesheet" href="./panel.css">
+::foreach linkedLibraries::<script src="::__current__::"></script>
+::end::<script src="./::APP_FILE::.js"></script>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg width="37" height="40" viewBox="0 0 38 40" fill="none"><path fill="#51dec3" d="M1 9 18 0l17 9-17 9z"/><path fill="#1a988b" d="M1 13l15 8v18L1 30z"/><path fill="#89f3df" d="M20 21l15-8v17l-15 9z"/></svg>hxmaker</div>
+<h1>3D 性能实验室</h1>
+<div class="spacer"></div><span class="tag" id="api">初始化</span>
+<button id="export" disabled>↓　导出 JSON</button>
+</header>
+<div class="workspace">
+<section class="view">
+<div class="viewbar"><span id="live"><i></i>实时预览</span><strong id="caseName">加载场景</strong><span class="spacer"></span><small id="resolution">—</small></div>
+<div id="surface"><div id="stage"></div></div>
+<div class="strip">
+<div><span>帧率 <small>FPS</small></span><b id="fps">—</b></div>
+<div><span>帧间隔 <small>ms</small></span><b id="frame">—</b></div>
+<div><span>3D 绘制 <small>次</small></span><b id="calls">—</b></div>
+<div><span>显存估算 <small>MiB</small></span><b id="memory">—</b></div>
+</div>
+</section>
+<section class="configure">
+<div class="head"><h2>负载配置</h2><button id="reset" class="text" disabled>恢复默认</button></div>
+<fieldset id="options" disabled>
+<label>场景<select id="kind"></select></label>
+<div class="pair">
+<label id="countLabel"><span id="unit">角色数量</span><select id="count"></select></label>
+<label>阴影分辨率<select id="shadow"><option value="0">关闭</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></label>
+</div>
+<div class="pair">
+<label>合批策略<select id="batch"><option value="multi">多纹理</option><option value="material">同材质</option><option value="off">关闭</option></select></label>
+<label>蒙皮方式<select id="skin"><option value="gpu">优先 GPU</option><option value="cpu">强制 CPU</option></select></label>
+</div>
+<div class="checks">
+<label><input type="checkbox" id="animation" checked>动态更新</label>
+<label><input type="checkbox" id="lighting" checked>实时光照</label>
+<label><input type="checkbox" id="bloom">泛光</label>
+<label><input type="checkbox" id="gpuTimer" checked>GPU 计时</label>
+</div>
+<div class="pair">
+<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option></select></label>
+<label>每项时长<select id="duration"><option value="5">5 秒</option><option value="15" selected>15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="1800">30 分钟</option></select></label>
+</div>
+</fieldset>
+<div class="actions"><button id="run" disabled>▶　开始采样</button>
+<div class="track"><div id="progress"></div></div>
+<div class="tip" id="status" role="status">正在准备模型与设备…</div></div>
+</section>
+</div>
+<div id="warning" hidden></div>
+<div class="workspace second">
+<section class="plot">
+<div class="head"><h2>帧耗时趋势</h2><div class="legend"><span>帧间隔</span><span>CPU 渲染</span><span>GPU</span></div></div>
+<canvas id="chart" width="760" height="154"></canvas>
+<div class="plotfooter"><span id="tail">等待连续帧</span><small>最近 120 帧 · ms</small></div>
+</section>
+<section class="cpu">
+<div class="head"><h2>分阶段耗时</h2><small>滚动均值 · ms</small></div>
+<div id="timings" class="rows"></div>
+</section>
+</div>
+<div class="details">
+<section><h2>渲染提交</h2><div id="draw" class="rows"></div></section>
+<section><h2>场景与裁剪</h2><div id="nodes" class="rows"></div></section>
+<section><h2>资源与上传</h2><div id="buffers" class="rows"></div></section>
+</div>
+<section class="history">
+<div class="head"><h2>本机基线</h2><small id="historyInfo">同配置自动对比上一条结果</small></div>
+<div class="tablewrap"><table><thead><tr><th>采样时间</th><th>场景 / 负载</th><th>帧数</th><th>FPS</th><th>P95 帧间隔</th><th>CPU 渲染</th><th>GPU</th><th>峰值显存</th><th>P95 变化</th></tr></thead><tbody id="history"></tbody></table></div>
+<div id="empty">尚无采样记录。完成一次采样后，可在这里比较并导出结果。</div>
+</section>
+<footer><span id="build"></span><span>显存为三维资源估算值，CPU 分项存在包含关系。</span></footer>
+</main>
+<script>lime.embed("::APP_FILE::", "stage", 960, 540, {parameters:{}});</script>
+</body>
+</html>

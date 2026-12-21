@@ -18,7 +18,7 @@
 </header>
 <div class="workspace">
 <section class="view">
-<div class="viewbar"><span id="live"><i></i>实时预览</span><strong id="caseName">加载场景</strong><span class="spacer"></span><small id="resolution">—</small></div>
+<div class="viewbar"><span id="live"><i></i>实时预览</span><strong id="caseName">加载场景</strong><span class="spacer"></span><small id="path"></small><small id="resolution">—</small></div>
 <div id="surface"><div id="stage"></div></div>
 <div class="strip">
 <div><span>帧率 <small>FPS</small></span><b id="fps">—</b></div>
@@ -30,7 +30,14 @@
 <section class="configure">
 <div class="head"><h2>负载配置</h2><button id="reset" class="text" disabled>恢复默认</button></div>
 <fieldset id="options" disabled>
+<div class="pair">
 <label>场景<select id="kind"></select></label>
+<label>几何提交<select id="drawMode"><option value="plain">逐个网格</option><option value="instance">GPU 实例化</option><option value="static">静态合批</option></select></label>
+</div>
+<div class="pair">
+<label>顶点复用<select id="indexed"><option value="yes">索引缓冲</option><option value="no">展开顶点</option></select></label>
+<label>区块边长<select id="chunk"><option value="0">不分块</option><option value="8">8 格</option><option value="16">16 格</option><option value="32">32 格</option><option value="64">64 格</option></select></label>
+</div>
 <div class="pair">
 <label id="countLabel"><span id="unit">角色数量</span><select id="count"></select></label>
 <label>阴影分辨率<select id="shadow"><option value="0">关闭</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></label>
@@ -46,7 +53,7 @@
 <label><input type="checkbox" id="gpuTimer" checked>GPU 计时</label>
 </div>
 <div class="pair">
-<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option></select></label>
+<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option></select></label>
 <label>每项时长<select id="duration"><option value="5">5 秒</option><option value="15" selected>15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="1800">30 分钟</option></select></label>
 </div>
 </fieldset>

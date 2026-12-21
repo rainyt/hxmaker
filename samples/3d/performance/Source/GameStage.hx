@@ -53,7 +53,7 @@ class GameStage extends Stage {
 		}
 		Panel.text("api", _api);
 		Panel.select("kind").onchange = function(_) choose(Cases.preset(Panel.select("kind").value));
-		for (id in ["count","batch","skin","animation","lighting","shadow","bloom","gpuTimer"])
+		for (id in ["count","drawMode","indexed","chunk","batch","skin","animation","lighting","shadow","bloom","gpuTimer"])
 			Panel.el(id).onchange = function(_) change();
 		Panel.el("scope").onchange = Panel.el("duration").onchange = function(_) idleHint();
 		Panel.el("reset").onclick = function(_) {
@@ -84,6 +84,13 @@ class GameStage extends Stage {
 		var c:CaseConfig = Cases.preset(Cases.kinds.indexOf(kind) < 0 ? "actors" : kind);
 		var count:Null<Int> = Std.parseInt(query.get("count") ?? "");
 		if (count != null && Cases.levels[Cases.kinds.indexOf(c.kind)].indexOf(count) >= 0) c.count = count;
+		if (Cases.repeated(c.kind)) {
+			var draw:String = query.get("draw");
+			if (["plain","instance","static"].indexOf(draw) >= 0) c.draw = draw;
+			var chunk:Null<Int> = Std.parseInt(query.get("chunk") ?? "");
+			if (chunk != null && [0,8,16,32,64].indexOf(chunk) >= 0) c.chunk = chunk;
+		}
+		c.indexed = query.get("indexed") != "off";
 		choose(c);
 		lock(false);
 		_timer = Browser.window.setInterval(paint, 300);
@@ -96,6 +103,9 @@ class GameStage extends Stage {
 		Panel.el("count").textContent = "";
 		for (n in Cases.levels[i]) Panel.option("count", Std.string(n), Std.string(n));
 		Panel.select("count").value = Std.string(c.count);
+		Panel.select("drawMode").value = c.draw;
+		Panel.select("indexed").value = c.indexed ? "yes" : "no";
+		Panel.select("chunk").value = Std.string(c.chunk);
 		Panel.select("batch").value = c.batch;
 		Panel.select("skin").value = c.skin;
 		Panel.select("shadow").value = Std.string(c.shadow);
@@ -109,14 +119,21 @@ class GameStage extends Stage {
 	private function change():Void {
 		var kind:String = Panel.select("kind").value;
 		var actor:Bool = Cases.actor(kind);
+		var repeated:Bool = Cases.repeated(kind);
+		var draw:String = repeated ? Panel.select("drawMode").value : "plain";
+		Panel.select("drawMode").disabled = !repeated;
+		Panel.select("chunk").disabled = draw == "plain";
+		Panel.select("indexed").disabled = kind == "particles" || kind == "empty";
 		var noLights:Bool = kind == "empty" || kind == "particles" || kind == "cycle";
 		Panel.input("lighting").disabled = noLights;
 		var lit:Bool = !noLights && Panel.input("lighting").checked;
 		Panel.select("count").disabled = kind == "empty";
 		Panel.select("batch").disabled = Panel.select("skin").disabled = !actor;
 		Panel.select("shadow").disabled = Panel.input("bloom").disabled = !lit;
-		Panel.input("animation").disabled = !actor && kind != "particles" && kind != "culling";
+		Panel.input("animation").disabled = !actor && kind != "particles" && kind != "culling" && !(kind == "crops" && draw == "instance");
+		if (Panel.input("animation").disabled) Panel.input("animation").checked = false;
 		_config = {
+			draw:draw, chunk:draw == "plain" ? 0 : Std.parseInt(Panel.select("chunk").value), indexed:Panel.select("indexed").value == "yes",
 			kind:kind, count:Std.parseInt(Panel.select("count").value), batch:Panel.select("batch").value, skin:Panel.select("skin").value,
 			animation:Panel.input("animation").checked, lighting:lit, shadow:lit ? Std.parseInt(Panel.select("shadow").value) : 0,
 			bloom:lit && Panel.input("bloom").checked, gpuTimer:Panel.input("gpuTimer").checked
@@ -130,10 +147,12 @@ class GameStage extends Stage {
 
 	private function idleHint():Void {
 		if (_config == null) return;
-		var all:Bool = Panel.select("scope").value == "suite";
+		var all:Bool = Panel.select("scope").value != "one";
 		var cycle:Bool = !all && _config.kind == "cycle";
 		Panel.select("duration").disabled = cycle;
-		Panel.text("status", cycle ? "手动启动后创建和释放角色 100 轮。" : all ?
+		Panel.text("status", cycle ? "手动启动后创建和释放角色 100 轮。" :
+			Panel.select("scope").value == "geometry" ? "20 项索引和提交方式对照，每项预热 2 秒。" :
+			_config.kind == "crops" && _config.draw == "instance" && !all ? "动态更新开启后，每帧只修改一株作物的颜色。" : all ?
 			"11 项固定负载，每项先预热 2 秒。" : "预热 2 秒，完成后自动保存本机基线。");
 	}
 
@@ -156,7 +175,11 @@ class GameStage extends Stage {
 	private function start():Void {
 		if (_world == null || _world.scene.stats.lastError != null) return;
 		_seconds = Std.parseInt(Panel.select("duration").value);
-		_plan = Panel.select("scope").value == "suite" ? Cases.suite(_config.gpuTimer) : [_config];
+		_plan = switch (Panel.select("scope").value) {
+			case "suite": Cases.suite(_config.gpuTimer);
+			case "geometry": Cases.geometrySuite(_config.gpuTimer);
+			default: [_config];
+		};
 		_index = 0;
 		lock(true);
 		prepare();
@@ -218,7 +241,7 @@ class GameStage extends Stage {
 		var p:RenderProfile3D = _world.scene.stats.profile;
 		var actualSkin:String = _recorder.sawGpu ? (_recorder.sawCpu ? "mixed" : "gpu") : _recorder.sawCpu ? "cpu" : "none";
 		var runtime:Dynamic = {
-			actualSkin:actualSkin, multiTextureUsed:_recorder.sawMulti,
+			actualSkin:actualSkin, multiTextureUsed:_recorder.sawMulti, hardwareInstances:_recorder.sawHardware, fallbackInstances:_recorder.sawFallback, usedIndices:_recorder.sawIndex,
 			width:p.width, height:p.height, api:_api, renderer:_rendererName, depthBits:_world.scene.stats.depthBits, vao:p.vao,
 			devicePixelRatio:Browser.window.devicePixelRatio, browser:Browser.navigator.userAgent, gpuTimer:p.gpuSupported,
 			warmupMs:WARMUP, duration:_world.config.kind == "cycle" ? "100轮" : _seconds + "秒"
@@ -226,7 +249,7 @@ class GameStage extends Stage {
 		var c:CaseConfig = _world.config;
 		var signature:String = Json.stringify([c.kind,c.count,c.batch,c.skin,c.animation,c.shadow,c.lighting,c.bloom,c.gpuTimer,
 			_width,_height,_api,_rendererName,runtime.devicePixelRatio,runtime.browser,p.vao,runtime.depthBits,p.gpuSupported,
-			runtime.duration,_history.build.debug,actualSkin,_recorder.sawMulti]);
+			runtime.duration,_history.build.debug,actualSkin,_recorder.sawMulti,c.draw,c.chunk,c.indexed,_recorder.sawHardware,_recorder.sawFallback,_recorder.sawIndex]);
 		var result:Dynamic = _recorder.finish(_world, runtime, signature);
 		_history.save(result);
 		_index++;

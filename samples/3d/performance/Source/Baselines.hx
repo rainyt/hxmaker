@@ -57,6 +57,13 @@ class Baselines {
 			var c:CaseConfig = r.config;
 			var detail:String = Cases.label(c);
 			if (Cases.actor(c.kind)) detail += " · " + (c.batch == "multi" ? "多纹理" : c.batch == "off" ? "无合批" : "同材质") + " · " + Std.string(r.runtime.actualSkin ?? c.skin).toUpperCase();
+			if (c.draw != null) {
+				if (Cases.repeated(c.kind)) {
+					detail += c.draw == "static" ? " · 静态" : c.draw == "instance" ? (r.runtime.fallbackInstances ? " · 实例回退" : " · GPU 实例") : " · 逐个";
+					if (c.chunk > 0) detail += ' · ${c.chunk} 格';
+				}
+				if (c.kind != "particles" && c.kind != "empty") detail += c.indexed ? " · 索引" : " · 展开";
+			}
 			if (c.lighting) detail += c.shadow > 0 ? ' · 阴影 ${c.shadow}' : " · 光照";
 			if (c.bloom) detail += " · 泛光";
 			if (!c.animation && Cases.actor(c.kind)) detail += " · 静止";

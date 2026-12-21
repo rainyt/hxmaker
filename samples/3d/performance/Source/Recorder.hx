@@ -23,6 +23,9 @@ class Recorder {
 	private var _lastCycle:Int = -1;
 	public var sawCpu(default, null):Bool = false;
 	public var sawGpu(default, null):Bool = false;
+	public var sawHardware(default, null):Bool = false;
+	public var sawFallback(default, null):Bool = false;
+	public var sawIndex(default, null):Bool = false;
 	public var sawMulti(default, null):Bool = false;
 	private var _cycles:Array<Dynamic> = [];
 	private var _timeline:Array<Dynamic> = [];
@@ -38,7 +41,9 @@ class Recorder {
 		"drawCalls","mainDrawCalls","shadowDrawCalls","particleDrawCalls","skyDrawCalls","bloomDrawCalls",
 		"visibleMeshes","culledMeshes","triangles","shadowTriangles","particles","visitedNodes","worldUpdates",
 		"vertexBytes","textureBytes","targetBytes","vertexUploadBytes","textureUploadBytes","programBinds","textureBinds",
-		"gpuSkinnedMeshes","cpuSkinnedMeshes","multiTextureBatches","shadowCached","vertexBuffers","textures","uiDrawCalls"
+		"gpuSkinnedMeshes","cpuSkinnedMeshes","multiTextureBatches","shadowCached","vertexBuffers","textures","uiDrawCalls",
+		"residentVertices","indexBytes","indexUploadBytes","instanceBytes","instanceUploadBytes","indexedDrawCalls","instancedDrawCalls",
+		"hardwareInstances","fallbackInstances","staticBatches"
 	];
 
 	public function new() {
@@ -57,6 +62,9 @@ class Recorder {
 		gpu(p);
 		if (s.cpuSkinnedMeshes > 0) sawCpu = true;
 		if (s.gpuSkinnedMeshes > 0) sawGpu = true;
+		if (s.hardwareInstances > 0) sawHardware = true;
+		if (s.fallbackInstances > 0) sawFallback = true;
+		if (s.indexedDrawCalls > 0) sawIndex = true;
 		if (s.multiTextureBatches > 0) sawMulti = true;
 		if (s.effectWarning != null) warning = s.effectWarning;
 		frames++;
@@ -111,6 +119,16 @@ class Recorder {
 		_totals[i++] += s.vertexBuffers;
 		_totals[i++] += s.textures;
 		_totals[i++] += ui;
+		_totals[i++] += p.residentVertices;
+		_totals[i++] += p.indexBytes;
+		_totals[i++] += p.indexUploadBytes;
+		_totals[i++] += p.instanceBytes;
+		_totals[i++] += p.instanceUploadBytes;
+		_totals[i++] += s.indexedDrawCalls;
+		_totals[i++] += s.instancedDrawCalls;
+		_totals[i++] += s.hardwareInstances;
+		_totals[i++] += s.fallbackInstances;
+		_totals[i++] += s.staticBatches;
 		_bucketFrames++;
 		_bucketCpu += p.renderMs;
 		_bucketPeak = Math.max(_bucketPeak, p.frameMs);
@@ -128,7 +146,7 @@ class Recorder {
 	}
 
 	public static inline function memory(p:RenderProfile3D, stats:RenderStats3D):Float {
-		return p.vertexBytes + p.textureBytes + stats.targetBytes;
+		return p.vertexBytes + p.indexBytes + p.instanceBytes + p.textureBytes + stats.targetBytes;
 	}
 
 	public function finish(world:BenchmarkWorld, runtime:Dynamic, signature:String):Dynamic {

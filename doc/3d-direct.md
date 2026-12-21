@@ -33,6 +33,8 @@ Hxmaker.setScene3D(scene, camera);
 
 ## 几何体和材质
 
+索引缓冲、GPU 实例化与静态场景的分块合并见[几何提交指南](3d-geometry.md)。
+
 `Geometry3D.box(width, height, depth)` 创建长方体。`plane(width, height)` 位于 XY 平面，朝向正 Z。`sphere(radius, segments, rings)` 创建经纬球体。三种几何体都以局部原点为中心。
 
 ```haxe

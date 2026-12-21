@@ -30,6 +30,7 @@ class BenchmarkWorld {
 	public var emptyPhase(default, null):Bool = false;
 	private var _camera:Camera3D = new Camera3D();
 	private var _asset:ModelAsset;
+	private var _repeated:RepeatedGeometry;
 	private var _actors:Array<Model3D> = [];
 	private var _stage:Stage;
 	private var _overlay:Box;
@@ -60,6 +61,7 @@ class BenchmarkWorld {
 			_overlay = null;
 			_cursor = null;
 		}
+		_repeated = null;
 		scene.particles = null;
 		scene.environment = null;
 	}
@@ -70,6 +72,7 @@ class BenchmarkWorld {
 		_elapsed = 0;
 		_particleIndex = _cycleFrame = cycles = 0;
 		recycling = emptyPhase = false;
+		scene.useIndices = value.indexed;
 		scene.stats.profile.gpuEnabled = value.gpuTimer;
 		scene.batchMode = switch (value.batch) {
 			case "off": OFF;
@@ -126,23 +129,7 @@ class BenchmarkWorld {
 			scene.particles = new ParticleSystem3D(value.count);
 			fillParticles(true);
 		} else if (value.kind != "empty") {
-			var spheres:Bool = value.kind == "spheres";
-			var geometry:Geometry3D = spheres ? Geometry3D.sphere(0.52, 24, 16) : Geometry3D.box();
-			var materials:Array<Material3D> = [];
-			for (i in 0...36) {
-				var mat:Material3D = new Material3D(_colors[i % 6]);
-				mat.metallic = (i % 6) / 5;
-				mat.roughness = 0.12 + Std.int(i / 6) * 0.155;
-				materials.push(mat);
-			}
-			for (i in 0...value.count) {
-				var col:Int = i % cols, row:Int = Std.int(i / cols);
-				var mesh:Mesh3D = new Mesh3D(geometry, 0xffffff, materials[(row % 6) * 6 + col % 6]);
-				var y:Float = 0.32 * Math.sin(col * 0.5 + row * 0.24);
-				mesh.setPosition((col - (cols - 1) * 0.5) * 1.18, y, (row - (rows - 1) * 0.5) * 1.35);
-				if (!spheres) mesh.scaleY = 1 + y;
-				scene.addChild(mesh);
-			}
+			_repeated = new RepeatedGeometry(scene, value, cols, rows);
 		}
 		scene.requestRender();
 	}
@@ -217,6 +204,7 @@ class BenchmarkWorld {
 			animationMs += RenderProfile3D.now() - start;
 		}
 		if (_cursor != null) _cursor.x = 32 + (_elapsed * 175) % 892;
+		if (config.kind == "crops") _repeated.changeOne();
 		if (config.kind == "culling") _camera.x = Math.sin(_elapsed * 0.46) * 5;
 		if (scene.particles != null) {
 			scene.particles.update(dt);

@@ -1,14 +1,14 @@
 package;
 
 class Cases {
-	public static var kinds:Array<String> = ["actors","boxes","spheres","culling","particles","mixed","cycle","empty"];
-	public static var names:Array<String> = ["GLB 骨骼角色","静态立方体","PBR 材质球","大场景裁剪","动态粒子","2D 与 3D 混合","角色资源循环","空场景"];
-	public static var units:Array<String> = ["角色数量","方块数量","球体数量","方块数量","粒子数量","角色数量","每轮角色数","场景数量"];
+	public static var kinds:Array<String> = ["actors","boxes","spheres","culling","particles","mixed","cycle","empty","crops"];
+	public static var names:Array<String> = ["GLB 骨骼角色","静态立方体","PBR 材质球","大场景裁剪","动态粒子","2D 与 3D 混合","角色资源循环","空场景","农田作物"];
+	public static var units:Array<String> = ["角色数量","方块数量","球体数量","方块数量","粒子数量","角色数量","每轮角色数","场景数量","作物数量"];
 	public static var levels:Array<Array<Int>> = [
 		[1,3,10,30,50,100,200,500],[100,500,1000,5000,10000,20000,50000],[10,50,100,250,500,1000],
-		[1000,5000,10000,20000,50000],[100,500,1000,5000,10000,20000],[1,3,10,30,50,100],[1,3,10,30],[1]
+		[1000,5000,10000,20000,50000],[100,500,1000,5000,10000,20000],[1,3,10,30,50,100],[1,3,10,30],[1],[100,500,1000,5000,10000,20000]
 	];
-	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1];
+	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1,1000];
 
 	public static inline function label(c:CaseConfig):String {
 		return names[kinds.indexOf(c.kind)] + (c.kind == "empty" ? "" : " × " + c.count);
@@ -18,11 +18,34 @@ class Cases {
 		return kind == "actors" || kind == "mixed" || kind == "cycle";
 	}
 
+	public static inline function repeated(kind:String):Bool {
+		return kind == "boxes" || kind == "culling" || kind == "spheres" || kind == "crops";
+	}
+
 	public static function preset(kind:String, count:Int = 0):CaseConfig {
-		var lit:Bool = kind == "actors" || kind == "mixed" || kind == "spheres";
-		return {kind:kind, count:count == 0 ? defaults[kinds.indexOf(kind)] : count, batch:"multi", skin:"gpu",
-			shadow:actor(kind) && lit ? 512 : 0, animation:kind != "empty" && kind != "boxes" && kind != "spheres",
+		var lit:Bool = kind == "actors" || kind == "mixed" || kind == "spheres" || kind == "crops";
+		return {kind:kind, draw:kind == "crops" ? "instance" : "plain", chunk:kind == "crops" ? 16 : 0,
+			indexed:true, count:count == 0 ? defaults[kinds.indexOf(kind)] : count, batch:"multi", skin:"gpu",
+			shadow:actor(kind) && lit ? 512 : 0, animation:kind != "crops" && kind != "empty" && kind != "boxes" && kind != "spheres",
 			lighting:lit, bloom:false, gpuTimer:true};
+	}
+
+	/** 相同场景对照索引开关、实例化和静态合批，避免混入灯光和动画差异。 */
+	public static function geometrySuite(gpuTimer:Bool):Array<CaseConfig> {
+		var result:Array<CaseConfig> = [];
+		for (kind in ["actors","boxes","crops","culling"]) {
+			var modes:Array<String> = kind == "actors" ? ["plain"] : ["plain","instance","static"];
+			for (mode in modes) for (indexed in [false, true]) {
+				var c:CaseConfig = preset(kind, kind == "actors" ? 10 : kind == "culling" ? 10000 : 1000);
+				c.draw = mode;
+				c.indexed = indexed;
+				c.animation = false;
+				c.chunk = mode == "plain" || kind == "boxes" ? 0 : 16;
+				c.gpuTimer = gpuTimer;
+				result.push(c);
+			}
+		}
+		return result;
 	}
 
 	/** 保留固定规模和顺序，跨版本对照时不受当前自定义面板参数影响。 */

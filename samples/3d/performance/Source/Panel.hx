@@ -11,7 +11,7 @@ import js.html.SelectElement;
 /** DOM 与趋势图限频刷新，三维帧回调只写入固定长度的环形记录。 */
 class Panel {
 	private static inline var SIZE:Int = 120;
-	private var _rows:Array<Array<Float>> = [for (_ in 0...SIZE) [for (_ in 0...12) 0.0]];
+	private var _rows:Array<Array<Float>> = [for (_ in 0...SIZE) [for (_ in 0...14) 0.0]];
 	private var _next:Int = 0;
 	private var _length:Int = 0;
 	private var _chart:CanvasElement;
@@ -40,9 +40,9 @@ class Panel {
 		_chart = cast el("chart");
 		for (i in 0...Cases.kinds.length) option("kind", Cases.kinds[i], Cases.names[i]);
 		rows("timings", _ms);
-		rows("draw", ["主场景 / 阴影","天空 / 粒子 / 泛光","合批节省 / 多纹理批次","网格程序 / 纹理绑定","二维绘制估计","阴影图"]);
-		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO"]);
-		rows("buffers", ["顶点缓冲 / 纹理数量","顶点缓冲 MiB","纹理含多级贴图 MiB","效果目标 MiB","顶点上传 KiB/帧","纹理上传 KiB/帧"]);
+		rows("draw", ["主场景 / 阴影","天空 / 粒子 / 泛光","合批节省 / 多纹理批次","网格程序 / 纹理绑定","二维绘制估计","阴影图","索引 / 实例绘制","静态批次"]);
+		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO","驻留顶点","硬件 / 回退实例"]);
+		rows("buffers", ["顶点缓冲 / 纹理数量","顶点缓冲 MiB","纹理含多级贴图 MiB","效果目标 MiB","顶点上传 KiB/帧","纹理上传 KiB/帧","索引 / 实例 KiB","两类上传 B/帧"]);
 		scaleView();
 		Browser.window.addEventListener("resize", onResize);
 	}
@@ -95,6 +95,8 @@ class Panel {
 		row[9] = -1;
 		row[10] = p.vertexUploadBytes;
 		row[11] = p.textureUploadBytes;
+		row[12] = p.indexUploadBytes;
+		row[13] = p.instanceUploadBytes;
 		if (p.gpuFrame >= 0 && p.frame - p.gpuFrame <= _length && p.frame - p.gpuFrame < SIZE) {
 			_rows[(_next + SIZE - (p.frame - p.gpuFrame)) % SIZE][9] = p.gpuMs;
 			_lastGpu = p.gpuFrame;
@@ -107,13 +109,13 @@ class Panel {
 		if (_last == null || _length == 0) return;
 		var s:RenderStats3D = _last;
 		var p:RenderProfile3D = s.profile;
-		var sum:Array<Float> = [for (_ in 0...12) 0.0];
+		var sum:Array<Float> = [for (_ in 0...14) 0.0];
 		var times:Array<Float> = [];
 		var samples:Int = 0;
 		for (i in 0..._length) {
 			var row:Array<Float> = _rows[i];
 			times.push(row[0]);
-			for (k in 0...12) if (row[k] >= 0) sum[k] += row[k];
+			for (k in 0...14) if (row[k] >= 0) sum[k] += row[k];
 			if (row[9] >= 0) samples++;
 		}
 		times.sort(function(a:Float,b:Float):Int return a < b ? -1 : a > b ? 1 : 0);
@@ -132,18 +134,26 @@ class Panel {
 		text("draw3", p.programBinds + " / " + p.textureBinds);
 		text("draw4", Std.string(_ui));
 		text("draw5", p.shadowSize == 0 ? "未启用" : p.shadowSize + (s.shadowCached ? " · 复用" : " · 更新"));
+		text("draw6", s.indexedDrawCalls + " / " + s.instancedDrawCalls);
+		text("draw7", Std.string(s.staticBatches));
+		text("path", s.fallbackInstances > 0 ? "逐实例回退" : s.instancedDrawCalls > 0 ? 'GPU 实例 × ${s.hardwareInstances}' :
+			s.staticBatches > 0 ? '静态合批 × ${s.staticBatches}' : s.indexedDrawCalls > 0 ? "索引绘制" : "");
 		text("nodes0", s.visibleMeshes + " / " + s.culledMeshes);
 		text("nodes1", p.visitedNodes + " / " + p.worldUpdates);
 		text("nodes2", s.triangles + " / " + p.shadowTriangles);
 		text("nodes3", s.gpuSkinnedMeshes + " / " + s.cpuSkinnedMeshes);
 		text("nodes4", s.transparentMeshes + " / " + p.particles);
 		text("nodes5", s.depthBits + " / " + (p.vao ? "启用" : "回退"));
+		text("nodes6", Std.string(p.residentVertices));
+		text("nodes7", s.hardwareInstances + " / " + s.fallbackInstances);
 		text("buffers0", s.vertexBuffers + " / " + s.textures);
 		text("buffers1", mib(p.vertexBytes));
 		text("buffers2", mib(p.textureBytes));
 		text("buffers3", mib(s.targetBytes));
 		text("buffers4", fmt(sum[10] / _length / 1024));
 		text("buffers5", fmt(sum[11] / _length / 1024));
+		text("buffers6", fmt(p.indexBytes / 1024) + " / " + fmt(p.instanceBytes / 1024));
+		text("buffers7", fmt(sum[12] / _length,1) + " / " + fmt(sum[13] / _length,1));
 		plot(times[times.length - 1]);
 	}
 

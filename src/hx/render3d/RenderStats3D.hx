@@ -2,6 +2,10 @@ package hx.render3d;
 
 /** 最近一次主场景提交的统计，独立于二维批次统计。 */
 class RenderStats3D {
+	#if hxmaker_3d_profile
+	public var profile(default, null):RenderProfile3D = new RenderProfile3D();
+	#end
+
 	public var frames(default, null):Int = 0;
 	/** 含主网格、阴影、天空和后处理，排除二维 UI。 */
 	public var drawCalls(default, null):Int = 0;
@@ -63,6 +67,9 @@ class RenderStats3D {
 	}
 
 	@:noCompletion public function reset(error:String = null):Void {
+		#if hxmaker_3d_profile
+		profile.reset();
+		#end
 		mainDrawCalls = triangles = vertexBuffers = depthBits = 0;
 		recordEffects(0, 0, 0, false, 0, null);
 		visibleMeshes = multiTextureBatches = 0;

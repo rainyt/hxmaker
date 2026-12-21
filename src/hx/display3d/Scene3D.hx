@@ -79,6 +79,9 @@ class Scene3D {
 		if (isDisposed) return;
 		isDisposed = true;
 		onUpdate = null;
+		#if hxmaker_3d_profile
+		stats.profile.onFrame = null;
+		#end
 		particles = null;
 		environment = null;
 		_raycaster = null;

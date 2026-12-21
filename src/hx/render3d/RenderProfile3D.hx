@@ -1,0 +1,84 @@
+package hx.render3d;
+
+#if hxmaker_3d_profile
+/**
+ * 当前三维帧的性能记录，复用同一对象。CPU 各阶段为提交侧的墙钟耗时。
+ * GPU 结果异步返回，必须按 gpuFrame 关联，负值表示本次没有有效样本。
+ */
+class RenderProfile3D {
+	public var frame:Int = 0;
+	public var frameMs:Float = 0;
+	public var updateMs:Float = 0;
+	public var renderMs:Float = 0;
+	public var queueMs:Float = 0;
+	public var shadowMs:Float = 0;
+	public var mainMs:Float = 0;
+	public var effectsMs:Float = 0;
+	public var stateMs:Float = 0;
+	public var gpuFrame:Int = -1;
+	public var gpuMs:Float = -1;
+	public var gpuSupported:Bool = false;
+	public var gpuEnabled:Bool = true;
+	public var gpuDisjoint:Bool = false;
+	public var width:Int = 0;
+	public var height:Int = 0;
+	public var shadowSize:Int = 0;
+	public var vao:Bool = false;
+	public var shadowTriangles:Int = 0;
+	public var particles:Int = 0;
+	public var vertexBytes:Float = 0;
+	public var textureBytes:Float = 0;
+	public var vertexUploadBytes:Float = 0;
+	public var textureUploadBytes:Float = 0;
+	public var programBinds:Int = 0;
+	public var textureBinds:Int = 0;
+	public var worldUpdates:Int = 0;
+	public var visitedNodes:Int = 0;
+	public var onFrame:RenderProfile3D->Void;
+	private var _last:Float = -1;
+	private var _start:Float;
+	private var _pendingUpdate:Float = 0;
+
+	@:noCompletion public inline function addUpdate(ms:Float):Void {
+		_pendingUpdate += ms;
+	}
+
+	public function new() {}
+
+	public static inline function now():Float {
+		#if (js && html5)
+		return js.Browser.window.performance.now();
+		#else
+		return haxe.Timer.stamp() * 1000;
+		#end
+	}
+
+	@:noCompletion public function begin(id:Int, w:Int, h:Int):Void {
+		_start = now();
+		frameMs = _last < 0 ? 0 : _start - _last;
+		_last = _start;
+		frame = id;
+		updateMs = _pendingUpdate;
+		_pendingUpdate = 0;
+		width = w;
+		height = h;
+		queueMs = shadowMs = mainMs = effectsMs = stateMs = 0;
+		vertexUploadBytes = textureUploadBytes = 0;
+		shadowTriangles = programBinds = textureBinds = 0;
+		gpuMs = gpuFrame = -1;
+		gpuDisjoint = false;
+	}
+
+	@:noCompletion public function finish():Void {
+		renderMs = now() - _start;
+	}
+
+	@:noCompletion public function reset():Void {
+		_last = -1;
+		gpuSupported = false;
+		gpuMs = gpuFrame = -1;
+		_pendingUpdate = updateMs = renderMs = frameMs = 0;
+		vertexBytes = textureBytes = 0;
+	}
+}
+#end

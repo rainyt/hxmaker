@@ -18,9 +18,17 @@ class RenderQueue3D {
 	private var _shadows:Bool;
 	private var _frustum:Frustum3D = new Frustum3D();
 
+	#if hxmaker_3d_profile
+	public var visitedNodes(default, null):Int = 0;
+	public var worldUpdates(default, null):Int = 0;
+	#end
+
 	public function new() {}
 
 	public function collect(root:Node3D, viewProjection:Matrix3D, lightVP:Matrix3D = null):Void {
+		#if hxmaker_3d_profile
+		visitedNodes = worldUpdates = 0;
+		#end
 		_shadows = lightVP != null;
 		if (_shadows) {
 			if (_lightFrustum == null) _lightFrustum = new Frustum3D();
@@ -37,7 +45,14 @@ class RenderQueue3D {
 
 	private function visit(node:Node3D, vp:Array<Float>):Void {
 		if (!node.visible) return;
+		#if hxmaker_3d_profile
+		visitedNodes++;
+		var before:Int = node.worldVersion;
+		#end
 		var world:Matrix3D = node.updateWorld();
+		#if hxmaker_3d_profile
+		if (before != node.worldVersion) worldUpdates++;
+		#end
 		if (node is Mesh3D) {
 			var mesh:Mesh3D = cast node;
 			var alpha:Float = mesh.material.alpha;

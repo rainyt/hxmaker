@@ -1,15 +1,179 @@
 package;
 
 import haxe.io.Bytes;
+import hx.light.CloudQuality3D;
+import hx.light.Environment3D;
+import hx.light.Sky3D;
 import hx.material3d.CubeTexture3D;
 import hx.material3d.Texture3D;
 
 /** 示例专用的六面测试图。按同一条世界方向着色，跨面观察时可以检查朝向和接缝。 */
 class SampleSky {
 	private static inline var SIZE:Int = 256;
+	public static inline var PROCEDURAL_ZENITH:Int = 0x1d4f95;
+	public static inline var PROCEDURAL_HORIZON:Int = 0xa9c9ea;
+	public static inline var PROCEDURAL_GROUND:Int = 0x263041;
+	public static var labels:Array<String> = ["关闭天空","渐变天空","六面天空","程序化天空","双天空混合"];
+	public static var keys:Array<String> = ["off","gradient","cube","procedural","blend"];
 
 	public static function create():CubeTexture3D {
 		return new CubeTexture3D(face(0), face(1), face(2), face(3), face(4), face(5), true);
+	}
+
+	/** 第二套示例天空：暖色极光带与不同星座，和第一套在方向与色调上明显不同，供双天空混合观察。 */
+	public static function createSecond():CubeTexture3D {
+		return new CubeTexture3D(secondFace(0), secondFace(1), secondFace(2), secondFace(3), secondFace(4), secondFace(5), true);
+	}
+
+	/** 示例共用的天空配置：保留原有渐变/六面路径，仅在启用扩展时创建 Sky3D。 */
+	public static function applySky(env:Environment3D, skyMode:String, mixPercent:Int, clouds:String, sunPreset:String, moonPreset:String,
+			yaw:Float, primary:CubeTexture3D, secondary:CubeTexture3D):Void {
+		var previous:Sky3D = env.sky;
+		var offsetX:Float = previous != null ? previous.cloudOffsetX : 0;
+		var offsetY:Float = previous != null ? previous.cloudOffsetY : 0;
+		env.skyRotationY = yaw;
+		env.skyCube = null;
+		env.skyTexture = null;
+		env.sky = null;
+		env.skyEnabled = skyMode != "off";
+		if (skyMode == "off") return;
+		var useCube:Bool = skyMode == "cube" || skyMode == "blend";
+		var useProcedural:Bool = skyMode == "procedural";
+		var mix:Float = mixPercent < 0 ? 0 : mixPercent > 100 ? 1 : mixPercent / 100;
+		var blend:Bool = skyMode == "blend" && mix > 0;
+		var cq:CloudQuality3D = clouds == "low" ? LOW : clouds == "high" ? HIGH : OFF;
+		if (useCube && primary != null) env.skyCube = primary;
+		var needExtended:Bool = useProcedural || blend || cq != OFF || sunPreset != "off" || moonPreset != "off";
+		if (!needExtended) return;
+		var sky:Sky3D = new Sky3D();
+		sky.procedural = useProcedural;
+		sky.clouds = cq;
+		sky.cloudScale = 1.45;
+		sky.cloudCoverage = 0.48;
+		sky.cloudSoftness = 0.28;
+		sky.cloudOffsetX = offsetX;
+		sky.cloudOffsetY = offsetY;
+		if (blend) {
+			if (secondary != null) sky.secondCube = secondary;
+			sky.blend = mix;
+		}
+		switch (sunPreset) {
+			case "follow":
+				sky.sunVisible = true;
+				sky.sunFollowMainLight = true;
+				sky.sunColor = 0xfff1d0;
+				sky.sunRadius = 2.2;
+				sky.sunGlow = 1.0;
+			case "noon":
+				sky.sunVisible = true;
+				sky.sunFollowMainLight = false;
+				sky.sunDirection.setTo(0.05, 0.20, -1.0);
+				sky.sunColor = 0xfff6e2;
+				sky.sunRadius = 2.0;
+				sky.sunGlow = 0.9;
+			case "dusk":
+				sky.sunVisible = true;
+				sky.sunFollowMainLight = false;
+				sky.sunDirection.setTo(0.42, 0.19, -1.0);
+				sky.sunColor = 0xffa85a;
+				sky.sunRadius = 2.6;
+				sky.sunGlow = 1.25;
+			default:
+		}
+		switch (moonPreset) {
+			case "night":
+				sky.moonVisible = true;
+				sky.moonFollowMainLight = false;
+				sky.moonDirection.setTo(-0.45, 0.18, -1.0);
+				sky.moonColor = 0xdde9ff;
+				sky.moonRadius = 1.7;
+				sky.moonGlow = 0.42;
+			case "follow":
+				sky.moonVisible = true;
+				sky.moonFollowMainLight = true;
+				sky.moonColor = 0xdde9ff;
+				sky.moonRadius = 1.6;
+				sky.moonGlow = 0.35;
+			default:
+		}
+		if (useProcedural) {
+			env.skyColor = PROCEDURAL_ZENITH;
+			env.horizonColor = PROCEDURAL_HORIZON;
+			sky.groundColor = PROCEDURAL_GROUND;
+		}
+		env.sky = sky;
+	}
+
+	/** 由示例按帧推进云偏移；引擎不内置时间或天气逻辑。 */
+	public static function animateSky(env:Environment3D, dt:Float):Void {
+		if (env == null || env.sky == null) return;
+		var sky:Sky3D = env.sky;
+		if (sky.clouds == OFF) return;
+		sky.cloudOffsetX += dt * 0.018;
+		sky.cloudOffsetY += dt * 0.006;
+	}
+
+	private static function secondFace(index:Int):Texture3D {
+		var bytes:Bytes = Bytes.alloc(SIZE * SIZE * 4);
+		var offset:Int = 0;
+		for (row in 0...SIZE) {
+			var v:Float = (row + 0.5) * 2 / SIZE - 1;
+			for (col in 0...SIZE) {
+				var u:Float = (col + 0.5) * 2 / SIZE - 1;
+				var x:Float = 0, y:Float = 0, z:Float = 0;
+				switch (index) {
+					case 0: x = 1; y = -v; z = -u;
+					case 1: x = -1; y = -v; z = u;
+					case 2: x = u; y = 1; z = v;
+					case 3: x = u; y = -1; z = -v;
+					case 4: x = u; y = -v; z = 1;
+					case 5: x = -u; y = -v; z = -1;
+				}
+				var inv:Float = 1 / Math.sqrt(1 + u * u + v * v);
+				x *= inv; y *= inv; z *= inv;
+				var up:Float = Math.max(0, y);
+				// 暖色地平线过渡到紫色天顶，再用一条宽而柔和的极光带形成冷暖层次，不覆盖整个上半球。
+				var horizon:Float = Math.exp(-up * 4.2);
+				var r:Float = 32 + 196 * horizon;
+				var g:Float = 26 + 104 * horizon + 42 * (1 - up) * up;
+				var b:Float = 78 + 24 * (1 - up) * horizon + 64 * up;
+				var wave:Float = 0.5 + 0.5 * Math.sin(x * 2.1 + z * 1.7);
+				var bandPos:Float = 0.30 + 0.10 * wave;
+				var bandDelta:Float = (y - bandPos) * 3.6;
+				var band:Float = Math.exp(-bandDelta * bandDelta);
+				var skyMask:Float = Math.max(0, Math.min(1, (y + 0.02) * 18));
+				r += band * skyMask * 48;
+				g += band * skyMask * 82;
+				b += band * skyMask * 104;
+				// 地平线以下的远山剪影，不再覆盖上半球。
+				var hill:Float = -0.075 - 0.045 * Math.sin(x * 2.6 + z * 1.8) - 0.022 * Math.sin(x * 5.7 - z * 4.9);
+				var land:Float = Math.max(0, Math.min(1, (hill - y) * 16));
+				r = r * (1 - land) + 20 * land;
+				g = g * (1 - land) + 18 * land;
+				b = b * (1 - land) + 36 * land;
+				// 面内网格散点星光，避免线性正弦形成整条等值线。
+				var gx:Int = Std.int((u + 1) * 38);
+				var gy:Int = Std.int((v + 1) * 38);
+				var lx:Float = (u + 1) * 38 - gx;
+				var ly:Float = (v + 1) * 38 - gy;
+				var hash:Int = (gx * 73856093) ^ (gy * 19349663) ^ (index * 83492791);
+				if ((hash & 2047) < 20) {
+					var cx:Float = 0.22 + ((hash >> 11) & 255) / 255.0 * 0.56;
+					var cy:Float = 0.22 + ((hash >> 19) & 255) / 255.0 * 0.56;
+					var dx:Float = lx - cx, dy:Float = ly - cy;
+					var glow:Float = Math.max(0, 1 - (dx * dx + dy * dy) / 0.035);
+					var star:Float = glow * glow * Math.max(0, Math.min(1, (y - 0.04) * 8));
+					r += star * 190;
+					g += star * 175;
+					b += star * 160;
+				}
+				bytes.set(offset++, Std.int(Math.max(0, Math.min(255, r))));
+				bytes.set(offset++, Std.int(Math.max(0, Math.min(255, g))));
+				bytes.set(offset++, Std.int(Math.max(0, Math.min(255, b))));
+				bytes.set(offset++, 255);
+			}
+		}
+		return new Texture3D(SIZE, SIZE, bytes);
 	}
 
 	private static function face(index:Int):Texture3D {

@@ -71,7 +71,16 @@ class Baselines {
 			if (c.lighting) detail += c.shadow > 0 ? ' · 请求阴影 ${c.shadow}' : " · 请求光照";
 			if (c.kind == "sky") detail += ' · 材质球 × ${c.count}';
 			if (c.perspective) detail += " · 透视";
-			if (c.lighting && c.sky != null) detail += c.sky == "cube" ? ' · 天空盒 ${c.yaw}°' : c.sky == "gradient" ? " · 渐变" : " · 无天空";
+			if (c.lighting && c.sky != null) {
+				var skyMode:String = Cases.sky(c);
+				detail += skyMode == "cube" ? ' · 天空盒 ${c.yaw}°' : skyMode == "procedural" ? ' · 程序化天空 ${c.yaw}°'
+					: skyMode == "blend" ? ' · 双六面 ${Cases.mix(c)}%' : skyMode == "gradient" ? " · 渐变" : " · 无天空";
+				if (skyMode != "off") {
+					if (Cases.sunPreset(c) != "off") detail += " · 请求日 " + Cases.sunPreset(c);
+					if (Cases.moonPreset(c) != "off") detail += " · 请求月 " + Cases.moonPreset(c);
+					if (Cases.clouds(c) != "off") detail += " · 请求云 " + Cases.clouds(c);
+				}
+			}
 			if (c.spatial) detail += " · 空间索引";
 			if (c.lod) detail += " · 几何 LOD";
 			if (c.pose == "lod") detail += " · 动画降频";
@@ -88,6 +97,19 @@ class Baselines {
 					detail += " · 实际局部光 " + r.runtime.effectiveLocalLights;
 				if (Reflect.hasField(r.runtime, "effectiveBloom") && r.runtime.effectiveBloom != null)
 					detail += r.runtime.effectiveBloom ? " · 实际泛光" : " · 实际无泛光";
+			}
+			if (Reflect.hasField(r.runtime, "skyMode") && r.runtime.skyMode != null) {
+				detail += " · 实际天空 " + r.runtime.skyMode;
+				if (Reflect.hasField(r.runtime, "skyBlend") && r.runtime.skyBlend != null && r.runtime.skyBlend > 0)
+					detail += " 混合 " + Panel.fmt(r.runtime.skyBlend, 2);
+				if (Reflect.hasField(r.runtime, "skyClouds") && r.runtime.skyClouds != null)
+					detail += " · 实际云 " + r.runtime.skyClouds;
+				if (Reflect.hasField(r.runtime, "skyTextureReads") && r.runtime.skyTextureReads != null)
+					detail += " · 采样估算 " + r.runtime.skyTextureReads + "/像素";
+				if (Reflect.hasField(r.runtime, "skySun") && r.runtime.skySun == true) detail += " · 日";
+				if (Reflect.hasField(r.runtime, "skyMoon") && r.runtime.skyMoon == true) detail += " · 月";
+				if (Reflect.hasField(r.runtime, "skyWarning") && r.runtime.skyWarning != null)
+					detail += " · 天空降级：" + r.runtime.skyWarning;
 			}
 			if (!c.animation && Cases.actor(c.kind)) detail += " · 静止";
 			detail += " · " + r.runtime.duration;

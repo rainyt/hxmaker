@@ -17,7 +17,15 @@ import hx.light.PointLight3D;
 class LightingPanel extends Box {
 	private var _scene:Scene3D;
 	private var _cube:hx.material3d.CubeTexture3D;
+	private var _cube2:hx.material3d.CubeTexture3D;
 	private var _skyMode:Int = 1;
+	private var _mix:Int = 0;
+	private var _clouds:String = "off";
+	private var _sunPreset:String = "off";
+	private var _moonPreset:String = "off";
+	private var _sunAuto:Bool = true;
+	private var _moonAuto:Bool = true;
+	private var _mixAuto:Bool = true;
 	private var _rotateSky:Bool = false;
 	private var _particles:ParticleSystem3D;
 	private var _effects:Bool = false;
@@ -59,7 +67,28 @@ class LightingPanel extends Box {
 		_rim.direction = new Vector3D(-0.6, -1, 0.45);
 		_rim.innerAngle = 24;
 		_rim.outerAngle = 45;
-		if (SafeWeb.query("sky") == "cube") _skyMode = 2;
+		var rawSky:String = SafeWeb.query("sky");
+		if (rawSky == "off") _skyMode = 0;
+		else if (rawSky == "gradient") _skyMode = 1;
+		else if (rawSky == "cube") _skyMode = 2;
+		else if (rawSky == "procedural") _skyMode = 3;
+		else if (rawSky == "blend") _skyMode = 4;
+		var rawMix:String = SafeWeb.query("mix");
+		var mixValue:Null<Int> = rawMix == null ? null : Std.parseInt(rawMix);
+		if (mixValue != null) {
+			_mix = mixValue < 0 ? 0 : mixValue > 100 ? 100 : mixValue;
+			_mixAuto = false;
+		} else if (_skyMode == 4) _mix = 50;
+		var rawClouds:String = SafeWeb.query("clouds");
+		if (rawClouds == "off" || rawClouds == "low" || rawClouds == "high") _clouds = rawClouds;
+		var rawSun:String = SafeWeb.query("sun");
+		if (rawSun == "off" || rawSun == "follow" || rawSun == "noon" || rawSun == "dusk") _sunPreset = rawSun;
+		else if (rawSun == null && (_skyMode == 3 || _skyMode == 4)) _sunPreset = "dusk";
+		_sunAuto = rawSun == null;
+		var rawMoon:String = SafeWeb.query("moon");
+		if (rawMoon == "off" || rawMoon == "night" || rawMoon == "follow") _moonPreset = rawMoon;
+		else if (rawMoon == null && (_skyMode == 3 || _skyMode == 4)) _moonPreset = "night";
+		_moonAuto = rawMoon == null;
 		_rotateSky = SafeWeb.query("spin") == "on";
 		var rawYaw:String = SafeWeb.query("yaw");
 		var yaw:Float = rawYaw == null ? 0 : Std.parseFloat(rawYaw);
@@ -95,7 +124,17 @@ class LightingPanel extends Box {
 			case 1: _shadow = (_shadow + 1) % 3;
 			case 2: _sunSide = -_sunSide;
 			case 3: _lights = !_lights;
-			case 4: _skyMode = (_skyMode + 1) % 3;
+			case 4:
+				_skyMode = (_skyMode + 1) % 5;
+				if (_skyMode == 3 || _skyMode == 4) {
+					if (_sunAuto && _sunPreset == "off") _sunPreset = "dusk";
+					if (_moonAuto && _moonPreset == "off") _moonPreset = "night";
+					if (_skyMode == 4 && _mixAuto && _mix == 0) _mix = 50;
+				} else {
+					// 自动补上的日月在切回原渐变/六面/关闭时取消；URL 显式预设保持不变。
+					if (_sunAuto) _sunPreset = "off";
+					if (_moonAuto) _moonPreset = "off";
+				}
 			case 5: _env.fogEnd = _env.fogEnd > 0 ? 0 : 23;
 			case 7: _effects = !_effects;
 			case 6: _env.bloomStrength = _env.bloomStrength > 0 ? 0 : 0.9;
@@ -110,13 +149,18 @@ class LightingPanel extends Box {
 	}
 
 	public function updateSky(dt:Float):Void {
-		if (_rotateSky && _skyMode == 2 && _on) _env.skyRotationY = (_env.skyRotationY + dt * 12) % 360;
+		if (!visible || !_on || _env == null) return;
+		if (_rotateSky && _skyMode >= 2) _env.skyRotationY = (_env.skyRotationY + dt * 12) % 360;
+		SampleSky.animateSky(_env, dt);
 	}
 
 	public function show(active:Bool):Void {
-		if (_skyMode == 2 && _cube == null) _cube = SampleSky.create();
+		if ((_skyMode == 2 || _skyMode == 4) && _cube == null) _cube = SampleSky.create();
+		if (_skyMode == 4 && _mix > 0 && _cube2 == null) _cube2 = SampleSky.createSecond();
+		_env.skyColor = 0x071324;
+		_env.horizonColor = 0x192950;
 		_env.skyEnabled = _skyMode != 0;
-		_env.skyCube = _skyMode == 2 ? _cube : null;
+		SampleSky.applySky(_env, SampleSky.keys[_skyMode], _mix, _clouds, _sunPreset, _moonPreset, _env.skyRotationY, _cube, _cube2);
 		visible = active;
 		_env.sun.direction.setTo(_sunSide * 0.82, -1.1, -0.62);
 		_env.sun.shadows = _shadow != 0;
@@ -130,7 +174,7 @@ class LightingPanel extends Box {
 		caption(1, ["关闭阴影", "硬阴影", "柔和阴影"][_shadow], _shadow > 0);
 		caption(2, _sunSide > 0 ? "左侧主光" : "右侧主光", true);
 		caption(3, "局部光源", _lights);
-		caption(4, ["关闭天空", "渐变天空", "六面天空"][_skyMode], _env.skyEnabled);
+		caption(4, SampleSky.labels[_skyMode], _env.skyEnabled);
 		caption(5, "距离雾效", _env.fogEnd > 0);
 		caption(6, "高光泛光", _env.bloomStrength > 0);
 		caption(7, "粒子拖尾", _effects);

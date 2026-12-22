@@ -27,4 +27,12 @@ typedef CaseConfig = {
 	var quality:String;
 	/** 请求的局部光源数量，支持 0、1、2；旧基线缺失时按 1 兼容。 */
 	var lights:Int;
+	/** 双天空混合权重 0..100；旧基线缺失按 0 兼容。 */
+	var mix:Int;
+	/** 动态云层请求：off、low、high；旧基线缺失按 off 兼容。 */
+	var clouds:String;
+	/** 太阳预设：off、follow、noon、dusk。 */
+	var sunPreset:String;
+	/** 月亮预设：off、night、follow。 */
+	var moonPreset:String;
 }

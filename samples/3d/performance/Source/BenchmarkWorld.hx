@@ -18,6 +18,7 @@ import hx.geom.Rectangle;
 import hx.geom.Vector3D;
 import hx.geometry3d.Geometry3D;
 import hx.light.Environment3D;
+import hx.light.Sky3D;
 import hx.light.PointLight3D;
 import hx.material3d.Material3D;
 import hx.render3d.RenderProfile3D;
@@ -34,6 +35,8 @@ class BenchmarkWorld {
 	public var recycling:Bool = false;
 	public var emptyPhase(default, null):Bool = false;
 	private var _cube:CubeTexture3D;
+	private var _secondCube:CubeTexture3D;
+	private var _env:Environment3D;
 	private var _poseLod:AnimationLod3D;
 	private var _camera:Camera3D = new Camera3D();
 	public var orbit(default, null):OrbitPreview;
@@ -93,6 +96,7 @@ class BenchmarkWorld {
 		_repeated = null;
 		scene.particles = null;
 		scene.environment = null;
+		_env = null;
 		scene.quality = null;
 	}
 
@@ -150,12 +154,6 @@ class BenchmarkWorld {
 			env.sun.shadowBias = 0.0015;
 			env.sun.intensity = 3.8;
 			env.ambientIntensity = 0.62;
-			env.skyEnabled = value.sky != "off";
-			if (value.sky == "cube") {
-				if (_cube == null) _cube = SampleSky.create();
-				env.skyCube = _cube;
-				env.skyRotationY = value.yaw;
-			}
 			env.skyColor = 0x132236;
 			env.horizonColor = 0x334963;
 			env.bloomStrength = value.bloom ? 0.75 : 0;
@@ -170,6 +168,8 @@ class BenchmarkWorld {
 				rim.position.setTo(4.2, 3.2, -1.5);
 				env.addLight(rim);
 			}
+			applyEnvironmentSky(env, value);
+			_env = env;
 			scene.environment = env;
 		}
 		if (value.kind == "sky") {
@@ -211,6 +211,58 @@ class BenchmarkWorld {
 			orbit.home(0, aim, 0, floor ? 1 : -88);
 		}
 		scene.requestRender();
+	}
+
+	private function applyEnvironmentSky(env:Environment3D, value:CaseConfig):Void {
+		var skyMode:String = Cases.sky(value);
+		env.skyEnabled = skyMode != "off";
+		env.skyRotationY = value.yaw;
+		env.skyColor = 0x132236;
+		env.horizonColor = 0x334963;
+		env.skyCube = null;
+		env.skyTexture = null;
+		// 保留 env.sky 供 SampleSky 读取并延续云偏移，随后由 SampleSky 自行替换。
+		var primary:CubeTexture3D = null;
+		var secondary:CubeTexture3D = null;
+		if (skyMode == "cube" || skyMode == "blend") {
+			if (_cube == null) _cube = SampleSky.create();
+			primary = _cube;
+			if (skyMode == "blend" && Cases.mix(value) > 0) {
+				if (_secondCube == null) _secondCube = SampleSky.createSecond();
+				secondary = _secondCube;
+			}
+		}
+		SampleSky.applySky(env, skyMode, Cases.mix(value), Cases.clouds(value), Cases.sunPreset(value), Cases.moonPreset(value),
+			value.yaw, primary, secondary);
+	}
+
+	/** 只更新天空参数，不重建场景和前景，也不重置镜头；适用于存在环境的非天空场景。 */
+	public function updateSky(value:CaseConfig):Bool {
+		if (scene.environment == null || config == null || config.kind != value.kind) return false;
+		_env = scene.environment;
+		applyEnvironmentSky(_env, value);
+		config = value;
+		scene.requestRender();
+		return true;
+	}
+
+	/** 混合滑块高频路径：只改现有 Sky3D.blend，必要时懒加载第二张天空图。 */
+	public function updateSkyBlend(mixPercent:Int):Bool {
+		if (scene.environment == null || config == null || Cases.sky(config) != "blend") return false;
+		var env:Environment3D = scene.environment;
+		var sky:Sky3D = env.sky;
+		if (sky == null || sky.procedural) return false;
+		var mix:Int = mixPercent < 0 ? 0 : mixPercent > 100 ? 100 : mixPercent;
+		if (_cube == null) _cube = SampleSky.create();
+		env.skyCube = _cube;
+		if (mix > 0) {
+			if (_secondCube == null) _secondCube = SampleSky.createSecond();
+			if (sky.secondCube == null) sky.secondCube = _secondCube;
+		}
+		sky.blend = mix / 100;
+		config.mix = mix;
+		scene.requestRender();
+		return true;
 	}
 
 	private function createActors():Void {
@@ -273,6 +325,7 @@ class BenchmarkWorld {
 	private function update(dt:Float):Void {
 		if (config == null) return;
 		_elapsed += dt;
+		SampleSky.animateSky(scene.environment, dt);
 		if (route != null) route.update();
 		if (recycling) {
 			_cycleFrame++;
@@ -323,6 +376,7 @@ class BenchmarkWorld {
 		orbit.dispose();
 		Hxmaker.setScene3D(null);
 		clear();
+		_cube = _secondCube = null;
 		scene.dispose();
 	}
 }

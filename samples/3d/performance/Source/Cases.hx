@@ -24,6 +24,48 @@ class Cases {
 		return value == 0 ? 0 : value == 2 ? 2 : 1;
 	}
 
+
+	public static inline function sky(c:CaseConfig):String {
+		if (c == null) return "gradient";
+		var value:String = c.sky;
+		return value == "off" || value == "gradient" || value == "cube" || value == "procedural" || value == "blend" ? value : "gradient";
+	}
+
+	public static inline function mix(c:CaseConfig):Int {
+		if (c == null) return 0;
+		var value:Dynamic = Reflect.field(c, "mix");
+		if (value == null) return 0;
+		var number:Float = Std.parseFloat(Std.string(value));
+		if (!Math.isFinite(number)) return 0;
+		var result:Int = Std.int(number);
+		return result < 0 ? 0 : result > 100 ? 100 : result;
+	}
+
+	public static inline function clouds(c:CaseConfig):String {
+		if (c == null) return "off";
+		var value:String = c.clouds;
+		return value == "low" || value == "high" ? value : "off";
+	}
+
+	public static inline function sunPreset(c:CaseConfig):String {
+		if (c == null) return "off";
+		var value:String = c.sunPreset;
+		return value == "follow" || value == "noon" || value == "dusk" ? value : "off";
+	}
+
+	public static inline function moonPreset(c:CaseConfig):String {
+		if (c == null) return "off";
+		var value:String = c.moonPreset;
+		return value == "night" || value == "follow" ? value : "off";
+	}
+
+	public static inline function skyExtended(c:CaseConfig):Bool {
+		if (c == null) return false;
+		var mode:String = sky(c);
+		return mode == "procedural" || mode == "blend"
+			|| clouds(c) != "off" || sunPreset(c) != "off" || moonPreset(c) != "off";
+	}
+
 	public static inline function label(c:CaseConfig):String {
 		var q:String = quality(c);
 		var n:Int = lights(c);
@@ -45,7 +87,39 @@ class Cases {
 			sky:kind == "sky" ? "cube" : lit ? "gradient" : "off", yaw:0, regionMode:"camera", budget:kind == "zones" ? 2 : -1, hold:600, draw:(kind == "crops" || kind == "zones") ? "instance" : "plain", chunk:kind == "crops" ? 16 : 0,
 			indexed:true, count:count == 0 ? defaults[kinds.indexOf(kind)] : count, batch:"multi", skin:"gpu",
 			shadow:actor(kind) && lit ? 512 : 0, animation:kind != "sky" && kind != "zones" && kind != "crops" && kind != "empty" && kind != "boxes" && kind != "spheres",
-			lighting:lit, bloom:false, gpuTimer:true, quality:"default", lights:1};
+			lighting:lit, bloom:false, gpuTimer:true, quality:"default", lights:1,
+			mix:0, clouds:"off", sunPreset:"off", moonPreset:"off"};
+	}
+
+
+	/** 相同视角与前景的天空对照：原渐变、单/双天空、程序化日月、低/高云。 */
+	public static function skySuite(gpuTimer:Bool):Array<CaseConfig> {
+		var result:Array<CaseConfig> = [];
+		var gradientCase:CaseConfig = preset("sky");
+		gradientCase.sky = "gradient";
+		result.push(gradientCase);
+		result.push(preset("sky"));
+		var blend:CaseConfig = preset("sky");
+		blend.sky = "blend";
+		blend.mix = 50;
+		blend.sunPreset = "off";
+		blend.moonPreset = "off";
+		result.push(blend);
+		var celestial:CaseConfig = preset("sky");
+		celestial.sky = "procedural";
+		celestial.sunPreset = "dusk";
+		celestial.moonPreset = "night";
+		result.push(celestial);
+		for (cloudLevel in ["low", "high"]) {
+			var c:CaseConfig = preset("sky");
+			c.sky = "procedural";
+			c.sunPreset = "dusk";
+			c.moonPreset = "night";
+			c.clouds = cloudLevel;
+			result.push(c);
+		}
+		for (c in result) c.gpuTimer = gpuTimer;
+		return result;
 	}
 
 	/** 相同相机、光照、阴影和泛光请求，仅改变画质档位；中档会把 1024 阴影限制到 512。 */

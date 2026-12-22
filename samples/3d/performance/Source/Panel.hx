@@ -53,7 +53,7 @@ class Panel {
 		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO","驻留顶点","硬件 / 回退实例",
 			"索引检测 / 跳过物件","索引重建 / 更新叶块","降档物件 / 减少三角形","姿态计算 / 复用 / 跳过"]);
 		rows("buffers", ["顶点缓冲 / 纹理数量","顶点缓冲 MiB","纹理含多级贴图 MiB","效果目标 MiB","顶点上传 KiB/帧","纹理上传 KiB/帧","索引 / 实例 KiB","两类上传 B/帧"]);
-		rows("qualityPanel", ["请求 / 实际档位","实际阴影 / 局部光","泛光 / 实例路径","GPU 计时状态","设备推荐档","纹理槽 / 顶点 uniform","纹理上限 / 阴影上限","VAO / 实例化 / 32 位索引","能力探测"]);
+		rows("qualityPanel", ["请求 / 实际档位","实际阴影 / 局部光","泛光 / 实例路径","GPU 计时状态","设备推荐档","纹理槽 / 顶点 uniform","纹理上限 / 阴影上限","VAO / 实例化 / 32 位索引","能力探测","天空模式 / 混合 / 云档","天空采样估算 / 日月 / 降级"]);
 		scaleView();
 		Browser.window.addEventListener("resize", onResize);
 	}
@@ -201,6 +201,10 @@ class Panel {
 			text("qualityPanel7", (d.vao ? "有" : "无") + " / " + (d.instancing ? "有" : "无") + " / " + (d.uintIndices ? "有" : "无"));
 			text("qualityPanel8", d.warning ?? "完整");
 		}
+		var skyMode:String = s.skyMode == null ? "无" : skyModeName(s.skyMode);
+		text("qualityPanel9", skyMode + " / " + (s.skyBlend > 0 ? fmt(s.skyBlend, 2) : "单层") + " / 云 " + cloudName(Std.string(s.skyClouds)));
+		text("qualityPanel10", (s.skyMode == null ? "—" : s.skyTextureReads + " 次/像素（估算）") + " / " + (s.skySun ? "日" : "无日") + (s.skyMoon ? "月" : "无月")
+			+ (s.skyWarning != null ? " · " + s.skyWarning : ""));
 		text("routeStage", _route + (_budget < 0 ? " · 原有策略" : " · 预算 " + _budget + " MiB"));
 		text("activeBytes", mib(s.activeBytes) + " MiB");
 		text("idleBytes", mib(s.idleBytes) + " MiB");
@@ -220,6 +224,26 @@ class Panel {
 			case "medium": "中 medium";
 			case "high": "高 high";
 			default: "默认 default";
+		};
+	}
+
+	private static function skyModeName(value:String):String {
+		return switch (value) {
+			case "gradient": "渐变";
+			case "procedural": "程序化";
+			case "cube": "六面";
+			case "panorama": "全景";
+			case "cubeBlend": "双六面混合";
+			case "panoramaBlend": "双全景混合";
+			default: value;
+		};
+	}
+
+	private static function cloudName(value:String):String {
+		return switch (value) {
+			case "low": "低";
+			case "high": "高";
+			default: "关";
 		};
 	}
 

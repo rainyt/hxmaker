@@ -55,7 +55,7 @@ class Recorder {
 		"hardwareInstances","fallbackInstances","staticBatches",
 		"stateQueries","residencyMs","usedResources","idleResources","activeBytes","idleBytes","overBudgetBytes",
 		"spatialTests","spatialSkipped","spatialBuilds","spatialRefits","lodMeshes","lodSavedTriangles","poseUpdates","poseReuses","poseSkipped",
-		"effectiveShadowSize","effectiveLocalLights","effectiveBloom"
+		"effectiveShadowSize","effectiveLocalLights","effectiveBloom","skyTextureReads","skyBlend"
 	];
 
 	public function new() {
@@ -160,6 +160,8 @@ class Recorder {
 		_totals[i++] += s.effectiveShadowSize;
 		_totals[i++] += s.effectiveLocalLights;
 		_totals[i++] += s.effectiveBloom ? 1 : 0;
+		_totals[i++] += s.skyTextureReads;
+		_totals[i++] += s.skyBlend;
 		_created += p.createdResources;
 		_released += p.releasedResources;
 		_reuploads += p.reuploads;

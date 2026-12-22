@@ -27,6 +27,9 @@ class LightingPanel extends Box {
 	private var _atmosphere:Bool = false;
 	private var _starDensity:Int = 55;
 	private var _sunHeight:Int = SampleSky.NO_SUN_HEIGHT;
+	private var _volume:String = "off";
+	private var _cloudShadow:Bool = false;
+	private var _volumeCoverage:Int = 55;
 	private var _sunAuto:Bool = true;
 	private var _moonAuto:Bool = true;
 	private var _starsAuto:Bool = true;
@@ -138,6 +141,14 @@ class LightingPanel extends Box {
 		}
 		// URL 显式指定可见日轮且未给高度时，保留日轮预设方向而不是叠加模式默认高度。
 		if (!_sunAuto && _sunPreset != "off" && _sunHeightAuto) _sunHeight = SampleSky.NO_SUN_HEIGHT;
+		var rawVolume:String = SafeWeb.query("volume");
+		if (rawVolume == "off" || rawVolume == "low" || rawVolume == "high") _volume = rawVolume;
+		var rawCloudShadow:String = SafeWeb.query("cloudShadow");
+		if (rawCloudShadow == "on") _cloudShadow = true;
+		else if (rawCloudShadow == "off") _cloudShadow = false;
+		var rawCoverage:String = SafeWeb.query("volumeCoverage");
+		var coverageValue:Null<Int> = rawCoverage == null || rawCoverage == "" ? null : Std.parseInt(rawCoverage);
+		if (coverageValue != null) _volumeCoverage = coverageValue < 0 ? 0 : coverageValue > 100 ? 100 : coverageValue;
 		_rotateSky = SafeWeb.query("spin") == "on";
 		var rawYaw:String = SafeWeb.query("yaw");
 		var yaw:Float = rawYaw == null ? 0 : Std.parseFloat(rawYaw);
@@ -208,13 +219,16 @@ class LightingPanel extends Box {
 		_env.skyColor = 0x071324;
 		_env.horizonColor = 0x192950;
 		_env.skyEnabled = _skyMode != 0;
+		// 先恢复示例主光方向；P3 体积云启用时 SampleSky 会按预设太阳方向对齐主光。
+		_env.sun.direction.setTo(_sunSide * 0.82, -1.1, -0.62);
 		var skyMode:String = SampleSky.keys[_skyMode];
 		var procedural:Bool = SampleSky.isProcedural(skyMode);
+		var useVolume:Bool = procedural && _volume != "off";
 		SampleSky.applySky(_env, skyMode, _mix, _clouds, _sunPreset, _moonPreset, _env.skyRotationY, _cube, _cube2,
 			procedural && _stars, procedural && _atmosphere, procedural ? _starDensity : 55,
-			procedural ? _sunHeight : SampleSky.NO_SUN_HEIGHT);
+			procedural ? _sunHeight : SampleSky.NO_SUN_HEIGHT,
+			useVolume ? _volume : "off", useVolume && _cloudShadow, _volumeCoverage);
 		visible = active;
-		_env.sun.direction.setTo(_sunSide * 0.82, -1.1, -0.62);
 		_env.sun.shadows = _shadow != 0;
 		_env.sun.softShadows = _shadow == 2;
 		_env.lights.resize(0);

@@ -87,6 +87,11 @@ class Baselines {
 						if (Cases.starDensity(c) != 55) detail += " · 星密度 " + Cases.starDensity(c) + "%";
 						if (Cases.sunHeight(c) != SampleSky.NO_SUN_HEIGHT) detail += " · 太阳高度 " + Cases.sunHeight(c) + "°";
 					}
+					if (Cases.skyP3(c)) {
+						if (Cases.volume(c) != "off") detail += " · 请求体积云 " + Cases.volume(c);
+						if (Cases.cloudShadow(c)) detail += " · 请求云影";
+						if (Cases.volumeCoverage(c) != 55) detail += " · 云覆盖 " + Cases.volumeCoverage(c) + "%";
+					}
 				}
 			}
 			if (c.spatial) detail += " · 空间索引";
@@ -122,6 +127,14 @@ class Baselines {
 					detail += " · 实际星空 " + r.runtime.skyStars;
 					if (Reflect.hasField(r.runtime, "skyAtmosphere") && r.runtime.skyAtmosphere != null)
 						detail += " · 实际大气 " + r.runtime.skyAtmosphere;
+				}
+				if (Reflect.hasField(r.runtime, "skyVolume") && r.runtime.skyVolume != null) {
+					detail += " · 实际体积云 " + r.runtime.skyVolume;
+					if (Reflect.hasField(r.runtime, "skyVolumeSteps") && r.runtime.skyVolumeSteps != null)
+						detail += " " + r.runtime.skyVolumeSteps + " 步/" + Std.string(r.runtime.skyVolumeReads) + " 读";
+					if (Reflect.hasField(r.runtime, "skyCloudShadow") && r.runtime.skyCloudShadow == true)
+						detail += " · 云影开/" + Std.string(r.runtime.skyCloudShadowReads) + " 读";
+					else detail += " · 云影关";
 				}
 			}
 			if (!c.animation && Cases.actor(c.kind)) detail += " · 静止";

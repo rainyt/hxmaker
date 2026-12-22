@@ -122,6 +122,9 @@ class GameStage extends Stage {
 		};
 		Panel.el("mix").oninput = function(_) onMixInput();
 		Panel.el("starDensity").oninput = function(_) onStarDensityInput();
+		Panel.select("volume").onchange = function(_) change();
+		Panel.input("cloudShadow").onchange = function(_) change();
+		Panel.el("volumeCoverage").oninput = function(_) onVolumeCoverageInput();
 		Panel.select("sunPreset").onchange = function(_) {
 			_sunExplicit = true;
 			if (!_sunHeightExplicit) setSunHeightControl(SampleSky.NO_SUN_HEIGHT);
@@ -195,6 +198,13 @@ class GameStage extends Stage {
 		} else if (c.sky == "blend") c.mix = 50;
 		var clouds:String = query.get("clouds");
 		if (["off","low","high"].indexOf(clouds) >= 0) c.clouds = clouds;
+		var volumeParam:String = query.get("volume");
+		if (["off","low","high"].indexOf(volumeParam) >= 0) c.volume = volumeParam;
+		var shadowParam:String = query.get("cloudShadow");
+		if (shadowParam == "on") c.cloudShadow = true;
+		else if (shadowParam == "off") c.cloudShadow = false;
+		var coverageParsed:Null<Int> = Std.parseInt(query.get("volumeCoverage") ?? "");
+		if (coverageParsed != null) c.volumeCoverage = coverageParsed < 0 ? 0 : coverageParsed > 100 ? 100 : coverageParsed;
 		var sun:String = query.get("sun");
 		if (["off","follow","noon","dusk"].indexOf(sun) >= 0) {
 			c.sunPreset = sun;
@@ -242,7 +252,7 @@ class GameStage extends Stage {
 		c.lod = c.kind == "spheres" && c.draw != "static" && query.get("lod") == "on";
 		if (Cases.actor(c.kind) || Cases.repeated(c.kind)) c.perspective = query.get("projection") == "perspective";
 		var scope:String = query.get("scope");
-		if (scope == "spatial" || scope == "quality" || scope == "sky" || scope == "atmosphere") Panel.select("scope").value = scope;
+		if (scope == "spatial" || scope == "quality" || scope == "sky" || scope == "atmosphere" || scope == "volume") Panel.select("scope").value = scope;
 		c.indexed = query.get("indexed") != "off";
 		choose(c);
 		lock(false);
@@ -272,6 +282,10 @@ class GameStage extends Stage {
 		Panel.input("starDensity").value = Std.string(Cases.starDensity(c));
 		Panel.text("starDensityValue", Cases.starDensity(c) + "%");
 		setSunHeightControl(Cases.sunHeight(c));
+		Panel.select("volume").value = Cases.volume(c);
+		Panel.input("cloudShadow").checked = Cases.cloudShadow(c);
+		Panel.input("volumeCoverage").value = Std.string(Cases.volumeCoverage(c));
+		Panel.text("volumeCoverageValue", Cases.volumeCoverage(c) + "%");
 		Panel.select("projection").value = c.perspective ? "perspective" : "ortho";
 		Panel.select("pose").value = c.pose;
 		Panel.input("spatial").checked = c.spatial;
@@ -321,6 +335,7 @@ class GameStage extends Stage {
 		Panel.input("animation").disabled = !actor && kind != "particles" && kind != "culling" && !(kind == "crops" && draw == "instance");
 		if (Panel.input("animation").disabled) Panel.input("animation").checked = false;
 		var sky:String = lit ? Panel.select("sky").value : "off";
+		var procSky:Bool = lit && SampleSky.isProcedural(sky);
 		Panel.el("skySettings").hidden = !lit;
 		var cloudsValue:String = Panel.select("clouds").value;
 		var sunValue:String = Panel.select("sunPreset").value;
@@ -330,6 +345,10 @@ class GameStage extends Stage {
 		var densityValue:Int = starDensityValue();
 		Panel.text("starDensityValue", densityValue + "%");
 		var sunHeightValue:Int = sunHeightValue();
+		var volumeValue:String = Panel.select("volume").value;
+		var cloudShadowValue:Bool = Panel.input("cloudShadow").checked;
+		var coverageValue:Int = volumeCoverageValue();
+		Panel.text("volumeCoverageValue", coverageValue + "%");
 		var mixPercent:Int = mixValue();
 		Panel.text("mixValue", mixPercent + "%");
 		// 正交相机的背景射线彼此平行；六面、程序化、混合以及云/日月叠加渐变都需要透视相机。
@@ -342,11 +361,13 @@ class GameStage extends Stage {
 		Panel.select("clouds").disabled = !lit || sky == "off";
 		Panel.select("sunPreset").disabled = !lit || sky == "off";
 		Panel.select("moonPreset").disabled = !lit || sky == "off";
-		var procSky:Bool = lit && SampleSky.isProcedural(sky);
 		Panel.input("stars").disabled = !procSky;
 		Panel.input("atmosphere").disabled = !procSky;
 		Panel.input("starDensity").disabled = !procSky;
 		Panel.input("sunHeight").disabled = !procSky;
+		Panel.select("volume").disabled = !procSky;
+		Panel.input("cloudShadow").disabled = !procSky || volumeValue == "off";
+		Panel.input("volumeCoverage").disabled = !procSky || volumeValue == "off";
 		Panel.input("lod").disabled = draw == "static";
 		if (draw == "static") Panel.input("lod").checked = false;
 		Panel.select("pose").disabled = !Panel.input("animation").checked;
@@ -364,7 +385,9 @@ class GameStage extends Stage {
 			lights:Std.parseInt(Panel.select("lights").value), mix:mixPercent,
 			clouds:cloudsValue, sunPreset:sunValue, moonPreset:moonValue,
 			stars:procSky && starsValue, atmosphere:procSky && atmoValue,
-			starDensity:procSky ? densityValue : 55, sunHeight:procSky ? sunHeightValue : SampleSky.NO_SUN_HEIGHT
+			starDensity:procSky ? densityValue : 55, sunHeight:procSky ? sunHeightValue : SampleSky.NO_SUN_HEIGHT,
+			volume:procSky ? volumeValue : "off", cloudShadow:procSky && volumeValue != "off" && cloudShadowValue,
+			volumeCoverage:procSky && volumeValue != "off" ? coverageValue : 55
 		};
 		if (_world != null) {
 			var previous:CaseConfig = _world.config;
@@ -410,6 +433,24 @@ class GameStage extends Stage {
 		Panel.input("sunHeight").value = value == SampleSky.NO_SUN_HEIGHT ? "" : Std.string(value);
 	}
 
+	/** 体积云覆盖滑块高频路径：只更新现有 VolumeClouds3D.coverage，避免重建场景和重置风相位。 */
+	private function onVolumeCoverageInput():Void {
+		var coverage:Int = volumeCoverageValue();
+		Panel.text("volumeCoverageValue", coverage + "%");
+		if (_phase == "idle" && _world != null && _config != null && _world.updateSkyVolumeCoverage(coverage)) {
+			_config.volumeCoverage = coverage;
+			return;
+		}
+		change();
+	}
+
+	private function volumeCoverageValue():Int {
+		var raw:String = Panel.input("volumeCoverage").value;
+		var parsed:Null<Int> = Std.parseInt(raw);
+		if (parsed == null) return 55;
+		return parsed < 0 ? 0 : parsed > 100 ? 100 : parsed;
+	}
+
 	/** 混合滑块高频路径：只更新现有 Sky3D.blend 和懒加载第二张图，避免重建场景。 */
 	private function onMixInput():Void {
 		_mixExplicit = true;
@@ -450,6 +491,7 @@ class GameStage extends Stage {
 			Panel.select("scope").value == "quality" ? "5 项画质对照，相同相机、光照、1024 阴影、两盏局部光与泛光请求。" :
 			Panel.select("scope").value == "sky" ? "6 项天空对照，相同视角与前景比较渐变、单/双天空、程序化日月与低/高云。" :
 			Panel.select("scope").value == "atmosphere" ? "6 项 P2 对照：相同镜头/前景比较夜景星空关开、日落大气关开与白天大气关开。" :
+			Panel.select("scope").value == "volume" ? "6 项 P3 对照：相同镜头/光照/地面比较无云、解析云与低/高体积云及云影。" :
 			_config.kind == "sky" && !all ? "拖拽环视天空，选择 0 个材质球可单独观察背景。" :
 			Panel.select("scope").value == "regions" ? "9 项固定对照，覆盖三种处理方式和三档预算。" :
 			_config.kind == "zones" && !all ? "采样时依次经过 A、B、C，再返回并卸载。" :
@@ -492,6 +534,7 @@ class GameStage extends Stage {
 			case "quality": Cases.qualitySuite(_config.gpuTimer);
 			case "sky": Cases.skySuite(_config.gpuTimer);
 			case "atmosphere": Cases.atmosphereSuite(_config.gpuTimer);
+			case "volume": Cases.volumeSuite(_config.gpuTimer);
 			default: [_config];
 		};
 		_index = 0;
@@ -578,6 +621,10 @@ class GameStage extends Stage {
 			starsRequested:Cases.stars(_world.config), atmosphereRequested:Cases.atmosphere(_world.config),
 			starDensityRequested:Cases.starDensity(_world.config), sunHeightRequested:Cases.sunHeight(_world.config),
 			skyStars:stats.skyStars, skyAtmosphere:stats.skyAtmosphere,
+			volumeRequested:Cases.volume(_world.config), cloudShadowRequested:Cases.cloudShadow(_world.config),
+			volumeCoverageRequested:Cases.volumeCoverage(_world.config), skyVolume:stats.skyVolume,
+			skyVolumeSteps:stats.skyVolumeSteps, skyVolumeReads:stats.skyVolumeReads,
+			skyCloudShadow:stats.skyCloudShadow, skyCloudShadowReads:stats.skyCloudShadowReads,
 			device:caps == null ? null : {
 				textureSlots:caps.textureSlots, vertexUniformVectors:caps.vertexUniformVectors, maxTextureSize:caps.maxTextureSize,
 				maxCubeMapSize:caps.maxCubeMapSize, maxRenderbufferSize:caps.maxRenderbufferSize, maxShadowSize:caps.maxShadowSize,
@@ -600,6 +647,11 @@ class GameStage extends Stage {
 		if (Cases.skyP2(c)) {
 			signature += Json.stringify(["skyP2", Cases.stars(c), Cases.atmosphere(c), Cases.starDensity(c), Cases.sunHeight(c),
 				stats.skyStars, stats.skyAtmosphere, stats.skyWarning != null]);
+		}
+		if (Cases.skyP3(c)) {
+			signature += Json.stringify(["skyP3", Cases.volume(c), Cases.cloudShadow(c), Cases.volumeCoverage(c),
+				stats.skyVolume, stats.skyVolumeSteps, stats.skyVolumeReads, stats.skyCloudShadow, stats.skyCloudShadowReads,
+				stats.skyWarning != null]);
 		}
 		if (!Cases.skyExtended(c) && c.lighting && c.sky != null && c.sky != "off") {
 			// 旧天空设置保持旧签名；实际模式未按请求生效或出现回退时附加实际信息，避免误比。

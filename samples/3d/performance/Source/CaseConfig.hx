@@ -42,4 +42,10 @@ typedef CaseConfig = {
 	var starDensity:Int;
 	/** 太阳高度角（度），SampleSky.NO_SUN_HEIGHT 表示跟随预设方向。 */
 	var sunHeight:Int;
+	/** P3 体积云请求：off、low、high；旧基线缺失按 off 兼容。 */
+	var volume:String;
+	/** P3 独立云影开关；旧基线缺失按 false 兼容。 */
+	var cloudShadow:Bool;
+	/** P3 体积云覆盖量 0..100，默认 55。 */
+	var volumeCoverage:Int;
 }

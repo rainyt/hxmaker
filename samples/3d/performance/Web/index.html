@@ -81,6 +81,13 @@
 <label><input type="checkbox" id="stars">可控星空</label>
 <label><input type="checkbox" id="atmosphere">轻量大气</label>
 </div>
+<div class="pair">
+<label>体积云<select id="volume"><option value="off">关闭</option><option value="low">低档 · 4 步</option><option value="high">高档 · 8 步</option></select></label>
+<label>体积覆盖 <span id="volumeCoverageValue">55%</span><input type="range" id="volumeCoverage" min="0" max="100" step="1" value="55"></label>
+</div>
+<div class="checks">
+<label><input type="checkbox" id="cloudShadow">体积云影</label>
+</div>
 </div>
 <div class="pair" id="viewSettings">
 <label>相机投影<select id="projection"><option value="ortho">正交</option><option value="perspective">透视</option></select></label>
@@ -95,7 +102,7 @@
 <label><input type="checkbox" id="gpuTimer" checked>GPU 计时</label>
 </div>
 <div class="pair">
-<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option><option value="regions">跨区对照</option><option value="spatial">5.5 性能对照</option><option value="quality">5.6 画质对照</option><option value="sky">6.1 天空对照</option><option value="atmosphere">6.1 P2 星空与大气</option></select></label>
+<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option><option value="regions">跨区对照</option><option value="spatial">5.5 性能对照</option><option value="quality">5.6 画质对照</option><option value="sky">6.1 天空对照</option><option value="atmosphere">6.1 P2 星空与大气</option><option value="volume">6.1 P3 体积云对照</option></select></label>
 <label>每项时长<select id="duration"><option value="5">5 秒</option><option value="15" selected>15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="1800">30 分钟</option></select></label>
 </div>
 </fieldset>

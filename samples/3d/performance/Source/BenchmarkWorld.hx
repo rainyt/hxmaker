@@ -135,12 +135,14 @@ class BenchmarkWorld {
 		var span:Float = actors ? Math.max(cols * 2.68, 6.4) : culling ? 13 : Math.max(6, cols * 1.24);
 		var height:Float = actors ? Math.max(span / 1.7778, 4.1 + (rows - 1) * 3.27) : span / 1.7778 + 1.4;
 		if (value.pose == "lod") _poseLod = new AnimationLod3D(height * 1.55, height * 1.95);
-		_camera.fieldOfView = value.perspective && value.kind != "sky" ? 46 : 60;
+		var cloudScene:Bool = value.kind == "clouds";
+		_camera.fieldOfView = value.perspective && value.kind != "sky" && !cloudScene ? 46 : 60;
 		_camera.orthographicHeight = value.perspective ? 0 : height;
 		_camera.far = 2000;
 		var tilt:Float = actors ? 0.85 : 1.3;
-		var aim:Float = actors ? 1.45 : 0;
+		var aim:Float = actors ? 1.45 : cloudScene ? 2.5 : 0;
 		if (value.kind == "sky") _camera.setPosition(0, 0, 5);
+		else if (cloudScene) _camera.setPosition(0, 1.5, 9);
 		else if (value.perspective) _camera.setPosition(0, aim + (actors ? 0.21 : 0.36) * height, height * 1.65);
 		else _camera.setPosition(0, aim + tilt * height, height * 1.5);
 		_camera.lookAt(new Vector3D(0, aim, 0));
@@ -157,6 +159,11 @@ class BenchmarkWorld {
 			env.skyColor = 0x132236;
 			env.horizonColor = 0x334963;
 			env.bloomStrength = value.bloom ? 0.75 : 0;
+			if (cloudScene) {
+				env.ambientIntensity = 0.46;
+				env.sun.color = 0xfff2dd;
+				env.sun.intensity = 4.4;
+			}
 			var count:Int = Cases.lights(value);
 			if (count >= 1) {
 				var fill:PointLight3D = new PointLight3D(0x68e2ff, 15, 10);
@@ -180,6 +187,22 @@ class BenchmarkWorld {
 				sphere.setPosition((i - (value.count - 1) * 0.5) * 1.8, -1.2, 0);
 				sphere.material.metallic = i * 0.38;
 				sphere.material.roughness = 0.2 + i * 0.22;
+				scene.addChild(sphere);
+			}
+		} else if (cloudScene) {
+			var ground:Mesh3D = new Mesh3D(Geometry3D.plane(120, 120), 0xd2dae2);
+			ground.rotationX = -90;
+			ground.y = -1;
+			ground.castShadow = false;
+			ground.material.roughness = 0.9;
+			ground.material.metallic = 0;
+			scene.addChild(ground);
+			var sphereGeometry:Geometry3D = Geometry3D.sphere(0.85, 28, 20);
+			for (i in 0...value.count) {
+				var sphere:Mesh3D = new Mesh3D(sphereGeometry, _colors[i % 6]);
+				sphere.setPosition((i - (value.count - 1) * 0.5) * 2.6, -0.12 + (i % 2) * 0.24, 1.2 - (i % 2) * 1.8);
+				sphere.material.roughness = 0.28 + i * 0.12;
+				sphere.material.metallic = i * 0.2;
 				scene.addChild(sphere);
 			}
 		} else if (value.kind == "zones") {
@@ -208,7 +231,7 @@ class BenchmarkWorld {
 		}
 		if (route == null) {
 			var floor:Bool = (actors && value.kind != "cycle") || value.kind == "crops";
-			orbit.home(0, aim, 0, floor ? 1 : -88);
+			orbit.home(0, aim, 0, cloudScene ? -25 : floor ? 1 : -88);
 		}
 		scene.requestRender();
 	}
@@ -221,6 +244,7 @@ class BenchmarkWorld {
 		env.horizonColor = 0x334963;
 		env.skyCube = null;
 		env.skyTexture = null;
+		env.sun.direction.setTo(0.64, -1.4, -0.76);
 		// 保留 env.sky 供 SampleSky 读取并延续云偏移，随后由 SampleSky 自行替换。
 		var primary:CubeTexture3D = null;
 		var secondary:CubeTexture3D = null;
@@ -233,7 +257,8 @@ class BenchmarkWorld {
 			}
 		}
 		SampleSky.applySky(env, skyMode, Cases.mix(value), Cases.clouds(value), Cases.sunPreset(value), Cases.moonPreset(value),
-			value.yaw, primary, secondary, Cases.stars(value), Cases.atmosphere(value), Cases.starDensity(value), Cases.sunHeight(value));
+			value.yaw, primary, secondary, Cases.stars(value), Cases.atmosphere(value), Cases.starDensity(value), Cases.sunHeight(value),
+			Cases.volume(value), Cases.cloudShadow(value), Cases.volumeCoverage(value), value.kind == "clouds");
 	}
 
 	/** 只更新天空参数，不重建场景和前景，也不重置镜头；适用于存在环境的非天空场景。 */
@@ -261,6 +286,18 @@ class BenchmarkWorld {
 		}
 		sky.blend = mix / 100;
 		config.mix = mix;
+		scene.requestRender();
+		return true;
+	}
+
+	/** 体积覆盖滑块高频路径：只改已有 VolumeClouds3D.coverage，不重建场景、镜头或风相位。 */
+	public function updateSkyVolumeCoverage(percent:Int):Bool {
+		if (scene.environment == null || config == null) return false;
+		var sky:Sky3D = scene.environment.sky;
+		if (sky == null || sky.volume == null) return false;
+		var coverage:Int = percent < 0 ? 0 : percent > 100 ? 100 : percent;
+		sky.volume.coverage = coverage / 100;
+		config.volumeCoverage = coverage;
 		scene.requestRender();
 		return true;
 	}

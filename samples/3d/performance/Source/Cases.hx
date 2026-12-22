@@ -1,14 +1,14 @@
 package;
 
 class Cases {
-	public static var kinds:Array<String> = ["actors","boxes","spheres","culling","particles","mixed","cycle","empty","crops","zones","sky"];
-	public static var names:Array<String> = ["GLB 骨骼角色","静态立方体","PBR 材质球","大场景裁剪","动态粒子","2D 与 3D 混合","角色资源循环","空场景","农田作物","跨区资源往返","天空盒与环境"];
-	public static var units:Array<String> = ["角色数量","方块数量","球体数量","方块数量","粒子数量","角色数量","每轮角色数","场景数量","作物数量","每区实例数","材质球数量"];
+	public static var kinds:Array<String> = ["actors","boxes","spheres","culling","particles","mixed","cycle","empty","crops","zones","sky","clouds"];
+	public static var names:Array<String> = ["GLB 骨骼角色","静态立方体","PBR 材质球","大场景裁剪","动态粒子","2D 与 3D 混合","角色资源循环","空场景","农田作物","跨区资源往返","天空盒与环境","体积云与云影"];
+	public static var units:Array<String> = ["角色数量","方块数量","球体数量","方块数量","粒子数量","角色数量","每轮角色数","场景数量","作物数量","每区实例数","材质球数量","参照物体"];
 	public static var levels:Array<Array<Int>> = [
 		[1,3,10,30,50,100,200,500],[100,500,1000,5000,10000,20000,50000],[10,50,100,250,500,1000],
-		[1000,5000,10000,20000,50000],[100,500,1000,5000,10000,20000],[1,3,10,30,50,100],[1,3,10,30],[1],[100,500,1000,5000,10000,20000],[128,512,2048,8192],[0,1,3]
+		[1000,5000,10000,20000,50000],[100,500,1000,5000,10000,20000],[1,3,10,30,50,100],[1,3,10,30],[1],[100,500,1000,5000,10000,20000],[128,512,2048,8192],[0,1,3],[1,3,5]
 	];
-	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1,1000,512,3];
+	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1,1000,512,3,3];
 
 	/** 兼容旧基线中缺失 quality 字段的记录。 */
 	public static inline function quality(c:CaseConfig):String {
@@ -93,6 +93,32 @@ class Cases {
 		return result < -90 ? -90 : result > 90 ? 90 : result;
 	}
 
+	public static inline function volume(c:CaseConfig):String {
+		if (c == null) return "off";
+		var value:Dynamic = Reflect.field(c, "volume");
+		return value == "low" || value == "high" ? value : "off";
+	}
+
+	public static inline function cloudShadow(c:CaseConfig):Bool {
+		if (c == null) return false;
+		var value:Dynamic = Reflect.field(c, "cloudShadow");
+		return value == true;
+	}
+
+	public static inline function volumeCoverage(c:CaseConfig):Int {
+		if (c == null) return 55;
+		var value:Dynamic = Reflect.field(c, "volumeCoverage");
+		if (value == null) return 55;
+		var number:Float = Std.parseFloat(Std.string(value));
+		if (!Math.isFinite(number)) return 55;
+		var result:Int = Std.int(number);
+		return result < 0 ? 0 : result > 100 ? 100 : result;
+	}
+
+	public static inline function skyP3(c:CaseConfig):Bool {
+		return c != null && (volume(c) != "off" || cloudShadow(c) || volumeCoverage(c) != 55);
+	}
+
 	public static inline function skyExtended(c:CaseConfig):Bool {
 		if (c == null) return false;
 		var mode:String = sky(c);
@@ -123,14 +149,42 @@ class Cases {
 	}
 
 	public static function preset(kind:String, count:Int = 0):CaseConfig {
-		var lit:Bool = kind == "sky" || kind == "actors" || kind == "mixed" || kind == "spheres" || kind == "crops";
-		return {kind:kind, spatial:false, lod:false, pose:"full", perspective:kind == "sky",
-			sky:kind == "sky" ? "cube" : lit ? "gradient" : "off", yaw:0, regionMode:"camera", budget:kind == "zones" ? 2 : -1, hold:600, draw:(kind == "crops" || kind == "zones") ? "instance" : "plain", chunk:kind == "crops" ? 16 : 0,
+		var cloudScene:Bool = kind == "clouds";
+		var lit:Bool = kind == "sky" || cloudScene || kind == "actors" || kind == "mixed" || kind == "spheres" || kind == "crops";
+		return {kind:kind, spatial:false, lod:false, pose:"full", perspective:kind == "sky" || cloudScene,
+			sky:kind == "sky" ? "cube" : cloudScene ? "day" : lit ? "gradient" : "off", yaw:0, regionMode:"camera", budget:kind == "zones" ? 2 : -1, hold:600, draw:(kind == "crops" || kind == "zones") ? "instance" : "plain", chunk:kind == "crops" ? 16 : 0,
 			indexed:true, count:count == 0 ? defaults[kinds.indexOf(kind)] : count, batch:"multi", skin:"gpu",
-			shadow:actor(kind) && lit ? 512 : 0, animation:kind != "sky" && kind != "zones" && kind != "crops" && kind != "empty" && kind != "boxes" && kind != "spheres",
+			shadow:actor(kind) && lit ? 512 : 0, animation:kind != "sky" && !cloudScene && kind != "zones" && kind != "crops" && kind != "empty" && kind != "boxes" && kind != "spheres",
 			lighting:lit, bloom:false, gpuTimer:true, quality:"default", lights:1,
-			mix:0, clouds:"off", sunPreset:"off", moonPreset:"off",
-			stars:false, atmosphere:false, starDensity:55, sunHeight:SampleSky.NO_SUN_HEIGHT};
+			mix:0, clouds:"off", sunPreset:cloudScene ? "noon" : "off", moonPreset:"off",
+			stars:false, atmosphere:cloudScene, starDensity:55, sunHeight:cloudScene ? 25 : SampleSky.NO_SUN_HEIGHT,
+			volume:cloudScene ? "high" : "off", cloudShadow:cloudScene, volumeCoverage:55};
+	}
+
+	/** P3 固定对照：同相机/光照/地面/前景，无云、原解析云、低/高档体积云及云影开关共 6 项。 */
+	public static function volumeSuite(gpuTimer:Bool):Array<CaseConfig> {
+		var result:Array<CaseConfig> = [];
+		var clear:CaseConfig = preset("clouds");
+		clear.volume = "off";
+		clear.cloudShadow = false;
+		clear.clouds = "off";
+		result.push(clear);
+		var analytic:CaseConfig = preset("clouds");
+		analytic.volume = "off";
+		analytic.cloudShadow = false;
+		analytic.clouds = "high";
+		result.push(analytic);
+		for (quality in ["low", "high"]) {
+			for (shadow in [false, true]) {
+				var c:CaseConfig = preset("clouds");
+				c.volume = quality;
+				c.cloudShadow = shadow;
+				c.clouds = "off";
+				result.push(c);
+			}
+		}
+		for (c in result) c.gpuTimer = gpuTimer;
+		return result;
 	}
 
 

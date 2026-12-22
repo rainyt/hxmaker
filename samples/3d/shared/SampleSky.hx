@@ -5,6 +5,7 @@ import hx.geom.Vector3D;
 import hx.light.CloudQuality3D;
 import hx.light.Environment3D;
 import hx.light.Sky3D;
+import hx.light.VolumeClouds3D;
 import hx.material3d.CubeTexture3D;
 import hx.material3d.Texture3D;
 
@@ -84,10 +85,13 @@ class SampleSky {
 	/** 示例共用的天空配置：保留原有渐变/六面路径，仅在启用扩展时创建 Sky3D。 */
 	public static function applySky(env:Environment3D, skyMode:String, mixPercent:Int, clouds:String, sunPreset:String, moonPreset:String,
 			yaw:Float, primary:CubeTexture3D, secondary:CubeTexture3D,
-			stars:Bool = false, atmosphere:Bool = false, starDensity:Int = 55, sunHeight:Int = NO_SUN_HEIGHT):Void {
+			stars:Bool = false, atmosphere:Bool = false, starDensity:Int = 55, sunHeight:Int = NO_SUN_HEIGHT,
+			volume:String = "off", cloudShadow:Bool = false, volumeCoverage:Int = 55, alignSun:Bool = false):Void {
 		var previous:Sky3D = env.sky;
 		var offsetX:Float = previous != null ? previous.cloudOffsetX : 0;
 		var offsetY:Float = previous != null ? previous.cloudOffsetY : 0;
+		var oldVolumeX:Float = previous != null && previous.volume != null ? previous.volume.offsetX : 0;
+		var oldVolumeY:Float = previous != null && previous.volume != null ? previous.volume.offsetY : 0;
 		var oldPhase:Float = previous != null ? previous.starPhase : 0;
 		env.skyRotationY = yaw;
 		env.skyCube = null;
@@ -100,8 +104,9 @@ class SampleSky {
 		var mix:Float = mixPercent < 0 ? 0 : mixPercent > 100 ? 1 : mixPercent / 100;
 		var blend:Bool = skyMode == "blend" && mix > 0;
 		var cq:CloudQuality3D = clouds == "low" ? LOW : clouds == "high" ? HIGH : OFF;
+		var useVolume:Bool = useProcedural && volume != "off";
 		if (useCube && primary != null) env.skyCube = primary;
-		var needExtended:Bool = useProcedural || blend || cq != OFF || sunPreset != "off" || moonPreset != "off" || stars || atmosphere;
+		var needExtended:Bool = useProcedural || blend || cq != OFF || sunPreset != "off" || moonPreset != "off" || stars || atmosphere || useVolume;
 		if (!needExtended) return;
 		var sky:Sky3D = new Sky3D();
 		sky.procedural = useProcedural;
@@ -111,6 +116,20 @@ class SampleSky {
 		sky.cloudSoftness = 0.28;
 		sky.cloudOffsetX = offsetX;
 		sky.cloudOffsetY = offsetY;
+		if (useVolume) {
+			var vol:VolumeClouds3D = new VolumeClouds3D();
+			vol.quality = volume == "low" ? LOW : HIGH;
+			vol.baseHeight = 16;
+			vol.thickness = 12;
+			vol.worldScale = 160;
+			vol.coverage = Math.max(0, Math.min(100, volumeCoverage)) / 100;
+			vol.density = 0.85;
+			vol.offsetX = wrapUnit(oldVolumeX);
+			vol.offsetY = wrapUnit(oldVolumeY);
+			vol.cloudShadow = cloudShadow;
+			vol.cloudShadowStrength = 0.72;
+			sky.volume = vol;
+		}
 		sky.stars = stars;
 		sky.starIntensity = 1.0;
 		sky.starDensity = Math.max(0, Math.min(100, starDensity)) / 100;
@@ -265,6 +284,12 @@ class SampleSky {
 				sky.groundColor = PROCEDURAL_GROUND;
 			}
 		}
+		if ((useVolume || alignSun) && !sky.sunFollowMainLight && sky.sunDirection != null) {
+			// P3 预设/volume 对照场景让主方向光与天空太阳方向一致，云影投影与可见日轮保持同向。
+			var d:Vector3D = sky.sunDirection;
+			var len:Float = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+			if (len > 0.0001 && Math.isFinite(len)) env.sun.direction.setTo(-d.x / len, -d.y / len, -d.z / len);
+		}
 		env.sky = sky;
 	}
 
@@ -280,6 +305,19 @@ class SampleSky {
 			sky.starPhase += dt * 0.11;
 			sky.starPhase -= Math.floor(sky.starPhase);
 		}
+		if (sky.volume != null) {
+			var nextX:Float = sky.volume.offsetX + dt * 0.025;
+			var nextY:Float = sky.volume.offsetY + dt * 0.009;
+			if (Math.isFinite(nextX)) sky.volume.offsetX = wrapUnit(nextX);
+			if (Math.isFinite(nextY)) sky.volume.offsetY = wrapUnit(nextY);
+		}
+	}
+
+	/** 风偏移按噪声纹理周期 1 包裹，长期运行保持有界。 */
+	public static inline function wrapUnit(value:Float):Float {
+		if (!Math.isFinite(value)) return 0;
+		var wrapped:Float = value - Math.floor(value);
+		return wrapped < 0 ? wrapped + 1 : wrapped;
 	}
 
 	private static function secondFace(index:Int):Texture3D {

@@ -23,4 +23,8 @@ typedef CaseConfig = {
 	var lighting:Bool;
 	var bloom:Bool;
 	var gpuTimer:Bool;
+	/** 请求画质档位：default、auto、low、medium、high。旧基线可能没有该字段。 */
+	var quality:String;
+	/** 请求的局部光源数量，支持 0、1、2；旧基线缺失时按 1 兼容。 */
+	var lights:Int;
 }

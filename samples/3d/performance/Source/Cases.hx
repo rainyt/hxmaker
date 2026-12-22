@@ -10,8 +10,25 @@ class Cases {
 	];
 	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1,1000,512,3];
 
+	/** 兼容旧基线中缺失 quality 字段的记录。 */
+	public static inline function quality(c:CaseConfig):String {
+		if (c == null) return "default";
+		var value:String = c.quality;
+		return value == "auto" || value == "low" || value == "medium" || value == "high" ? value : "default";
+	}
+
+	/** 兼容旧基线中缺失 lights 字段的记录，默认仍请求一盏局部光。 */
+	public static inline function lights(c:CaseConfig):Int {
+		if (c == null) return 1;
+		var value:Dynamic = c.lights;
+		return value == 0 ? 0 : value == 2 ? 2 : 1;
+	}
+
 	public static inline function label(c:CaseConfig):String {
-		return names[kinds.indexOf(c.kind)] + (c.kind == "empty" || c.kind == "sky" ? "" : " × " + c.count);
+		var q:String = quality(c);
+		var n:Int = lights(c);
+		return names[kinds.indexOf(c.kind)] + (c.kind == "empty" || c.kind == "sky" ? "" : " × " + c.count)
+			+ (q == "default" ? "" : " · 画质 " + q) + (n == 1 ? "" : " · 局部光 " + n);
 	}
 
 	public static inline function actor(kind:String):Bool {
@@ -28,7 +45,23 @@ class Cases {
 			sky:kind == "sky" ? "cube" : lit ? "gradient" : "off", yaw:0, regionMode:"camera", budget:kind == "zones" ? 2 : -1, hold:600, draw:(kind == "crops" || kind == "zones") ? "instance" : "plain", chunk:kind == "crops" ? 16 : 0,
 			indexed:true, count:count == 0 ? defaults[kinds.indexOf(kind)] : count, batch:"multi", skin:"gpu",
 			shadow:actor(kind) && lit ? 512 : 0, animation:kind != "sky" && kind != "zones" && kind != "crops" && kind != "empty" && kind != "boxes" && kind != "spheres",
-			lighting:lit, bloom:false, gpuTimer:true};
+			lighting:lit, bloom:false, gpuTimer:true, quality:"default", lights:1};
+	}
+
+	/** 相同相机、光照、阴影和泛光请求，仅改变画质档位；中档会把 1024 阴影限制到 512。 */
+	public static function qualitySuite(gpuTimer:Bool):Array<CaseConfig> {
+		var result:Array<CaseConfig> = [];
+		for (quality in ["default","high","medium","low","auto"]) {
+			var c:CaseConfig = preset("actors", 30);
+			c.shadow = 1024;
+			c.lighting = true;
+			c.bloom = true;
+			c.lights = 2;
+			c.quality = quality;
+			c.gpuTimer = gpuTimer;
+			result.push(c);
+		}
+		return result;
 	}
 
 	/** 每组固定相机与负载。同步播放单列基线，避免将相位变化的开销计入姿态复用。 */

@@ -54,7 +54,8 @@ class Recorder {
 		"residentVertices","indexBytes","indexUploadBytes","instanceBytes","instanceUploadBytes","indexedDrawCalls","instancedDrawCalls",
 		"hardwareInstances","fallbackInstances","staticBatches",
 		"stateQueries","residencyMs","usedResources","idleResources","activeBytes","idleBytes","overBudgetBytes",
-		"spatialTests","spatialSkipped","spatialBuilds","spatialRefits","lodMeshes","lodSavedTriangles","poseUpdates","poseReuses","poseSkipped"
+		"spatialTests","spatialSkipped","spatialBuilds","spatialRefits","lodMeshes","lodSavedTriangles","poseUpdates","poseReuses","poseSkipped",
+		"effectiveShadowSize","effectiveLocalLights","effectiveBloom"
 	];
 
 	public function new() {
@@ -156,6 +157,9 @@ class Recorder {
 		_totals[i++] += p.poseUpdates;
 		_totals[i++] += p.poseReuses;
 		_totals[i++] += p.poseSkipped;
+		_totals[i++] += s.effectiveShadowSize;
+		_totals[i++] += s.effectiveLocalLights;
+		_totals[i++] += s.effectiveBloom ? 1 : 0;
 		_created += p.createdResources;
 		_released += p.releasedResources;
 		_reuploads += p.reuploads;

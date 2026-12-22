@@ -1,5 +1,7 @@
 package;
 
+import hx.render3d.DeviceCapabilities3D;
+import hx.render3d.GpuTimerState3D;
 import hx.render3d.RenderProfile3D;
 import hx.render3d.RenderStats3D;
 import js.Browser;
@@ -51,6 +53,7 @@ class Panel {
 		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO","驻留顶点","硬件 / 回退实例",
 			"索引检测 / 跳过物件","索引重建 / 更新叶块","降档物件 / 减少三角形","姿态计算 / 复用 / 跳过"]);
 		rows("buffers", ["顶点缓冲 / 纹理数量","顶点缓冲 MiB","纹理含多级贴图 MiB","效果目标 MiB","顶点上传 KiB/帧","纹理上传 KiB/帧","索引 / 实例 KiB","两类上传 B/帧"]);
+		rows("qualityPanel", ["请求 / 实际档位","实际阴影 / 局部光","泛光 / 实例路径","GPU 计时状态","设备推荐档","纹理槽 / 顶点 uniform","纹理上限 / 阴影上限","VAO / 实例化 / 32 位索引","能力探测"]);
 		scaleView();
 		Browser.window.addEventListener("resize", onResize);
 	}
@@ -148,7 +151,8 @@ class Panel {
 		text("memory", mib(Recorder.memory(p, s)));
 		text("resolution", p.width + " × " + p.height);
 		for (i in 0...8) text("timings" + i, fmt(sum[i + 1] / _length));
-		text("timings8", !p.gpuEnabled ? "已关闭" : s.drawCalls == 0 ? "无提交" : !p.gpuSupported ? "不可用" :
+		var timerState:GpuTimerState3D = s.gpuTimerState;
+		text("timings8", timerState == UNCOMPILED ? "未编译" : timerState == UNAVAILABLE ? "不可用" : timerState == DISABLED ? "已关闭" :
 			samples > 0 && _lastGpu >= 0 ? fmt(sum[9] / samples) : "等待结果");
 		text("draw0", s.mainDrawCalls + " / " + s.shadowDrawCalls);
 		text("draw1", s.skyDrawCalls + " / " + s.particleDrawCalls + " / " + s.bloomDrawCalls);
@@ -182,6 +186,21 @@ class Panel {
 		text("buffers7", fmt(sum[12] / _length,1) + " / " + fmt(sum[13] / _length,1));
 		text("timings9", fmt(sum[15] / _length));
 		text("queries", fmt(sum[14] / _length, 1));
+		text("qualityPanel0", tierName(s.requestedQuality) + " → " + tierName(s.effectiveQuality));
+		text("qualityPanel1", (s.effectiveShadows ? s.effectiveShadowSize + " px" : "关闭") + " / " + s.effectiveLocalLights);
+		var instances:String = s.fallbackInstances > 0 ? "回退 " + s.fallbackInstances : s.hardwareInstances > 0 ? "硬件 " + s.hardwareInstances : "未使用";
+		text("qualityPanel2", (s.effectiveBloom ? "开启" : "关闭") + " / " + instances);
+		text("qualityPanel3", timerName(timerState));
+		var d:DeviceCapabilities3D = s.device;
+		if (d == null) {
+			for (i in 4...9) text("qualityPanel" + i, "—");
+		} else {
+			text("qualityPanel4", tierName(d.recommended));
+			text("qualityPanel5", d.textureSlots + " / " + d.vertexUniformVectors);
+			text("qualityPanel6", d.maxTextureSize + " / " + d.maxShadowSize);
+			text("qualityPanel7", (d.vao ? "有" : "无") + " / " + (d.instancing ? "有" : "无") + " / " + (d.uintIndices ? "有" : "无"));
+			text("qualityPanel8", d.warning ?? "完整");
+		}
 		text("routeStage", _route + (_budget < 0 ? " · 原有策略" : " · 预算 " + _budget + " MiB"));
 		text("activeBytes", mib(s.activeBytes) + " MiB");
 		text("idleBytes", mib(s.idleBytes) + " MiB");
@@ -192,6 +211,25 @@ class Panel {
 		el("busyBar").style.width = (100 * s.activeBytes / total) + "%";
 		el("idleBar").style.width = (100 * s.idleBytes / total) + "%";
 		plot(times[times.length - 1]);
+	}
+
+	private static function tierName(value:String):String {
+		return switch (value) {
+			case "auto": "自动 auto";
+			case "low": "低 low";
+			case "medium": "中 medium";
+			case "high": "高 high";
+			default: "默认 default";
+		};
+	}
+
+	private static function timerName(value:GpuTimerState3D):String {
+		return switch (value) {
+			case UNCOMPILED: "未编译";
+			case UNAVAILABLE: "不可用";
+			case DISABLED: "已关闭";
+			case AVAILABLE: "可用";
+		};
 	}
 
 	private function plot(peak:Float):Void {

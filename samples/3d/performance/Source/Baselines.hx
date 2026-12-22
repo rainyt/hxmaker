@@ -68,7 +68,7 @@ class Baselines {
 				}
 				if (c.kind != "particles" && c.kind != "empty") detail += c.indexed ? " · 索引" : " · 展开";
 			}
-			if (c.lighting) detail += c.shadow > 0 ? ' · 阴影 ${c.shadow}' : " · 光照";
+			if (c.lighting) detail += c.shadow > 0 ? ' · 请求阴影 ${c.shadow}' : " · 请求光照";
 			if (c.kind == "sky") detail += ' · 材质球 × ${c.count}';
 			if (c.perspective) detail += " · 透视";
 			if (c.lighting && c.sky != null) detail += c.sky == "cube" ? ' · 天空盒 ${c.yaw}°' : c.sky == "gradient" ? " · 渐变" : " · 无天空";
@@ -77,7 +77,18 @@ class Baselines {
 			if (c.pose == "lod") detail += " · 动画降频";
 			if (c.pose == "sync") detail += " · 同步独立";
 			if (c.pose == "shared") detail += " · 姿态复用";
-			if (c.bloom) detail += " · 泛光";
+			if (c.bloom) detail += " · 请求泛光";
+			if (Reflect.hasField(r.runtime, "qualityEffective") && r.runtime.qualityEffective != null) {
+				detail += " · 实际档 " + r.runtime.qualityEffective;
+				if (Reflect.hasField(r.runtime, "effectiveShadowSize") && r.runtime.effectiveShadowSize != null) {
+					var hasShadows:Bool = Reflect.hasField(r.runtime, "effectiveShadows") && r.runtime.effectiveShadows == true;
+					detail += hasShadows ? " · 实际阴影 " + r.runtime.effectiveShadowSize : " · 实际无阴影";
+				}
+				if (Reflect.hasField(r.runtime, "effectiveLocalLights") && r.runtime.effectiveLocalLights != null)
+					detail += " · 实际局部光 " + r.runtime.effectiveLocalLights;
+				if (Reflect.hasField(r.runtime, "effectiveBloom") && r.runtime.effectiveBloom != null)
+					detail += r.runtime.effectiveBloom ? " · 实际泛光" : " · 实际无泛光";
+			}
 			if (!c.animation && Cases.actor(c.kind)) detail += " · 静止";
 			detail += " · " + r.runtime.duration;
 			if (r.warning != null) detail += " · 降级";

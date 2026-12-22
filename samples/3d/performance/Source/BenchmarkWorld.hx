@@ -21,6 +21,7 @@ import hx.light.Environment3D;
 import hx.light.PointLight3D;
 import hx.material3d.Material3D;
 import hx.render3d.RenderProfile3D;
+import hx.render3d.SceneQuality3D;
 import hx.render3d.PickResult3D;
 
 /** 只在切换负载时构建场景。固定模型、布局和初始动作相位，不使用随机数。 */
@@ -92,6 +93,7 @@ class BenchmarkWorld {
 		_repeated = null;
 		scene.particles = null;
 		scene.environment = null;
+		scene.quality = null;
 	}
 
 	public function rebind():Void {
@@ -108,6 +110,13 @@ class BenchmarkWorld {
 		_particleIndex = _cycleFrame = cycles = 0;
 		recycling = emptyPhase = false;
 		scene.useIndices = value.indexed;
+		scene.quality = switch (value.quality) {
+			case "low": SceneQuality3D.low();
+			case "medium": SceneQuality3D.medium();
+			case "high": SceneQuality3D.high();
+			case "auto": SceneQuality3D.auto();
+			default: null;
+		};
 		scene.root.spatialIndexEnabled = value.spatial;
 		scene.stats.profile.gpuEnabled = value.gpuTimer;
 		scene.batchMode = switch (value.batch) {
@@ -150,9 +159,17 @@ class BenchmarkWorld {
 			env.skyColor = 0x132236;
 			env.horizonColor = 0x334963;
 			env.bloomStrength = value.bloom ? 0.75 : 0;
-			var fill:PointLight3D = new PointLight3D(0x68e2ff, 15, 10);
-			fill.position.setTo(-3, 4, 2);
-			env.addLight(fill);
+			var count:Int = Cases.lights(value);
+			if (count >= 1) {
+				var fill:PointLight3D = new PointLight3D(0x68e2ff, 15, 10);
+				fill.position.setTo(-3, 4, 2);
+				env.addLight(fill);
+			}
+			if (count >= 2) {
+				var rim:PointLight3D = new PointLight3D(0xffa46b, 12, 8);
+				rim.position.setTo(4.2, 3.2, -1.5);
+				env.addLight(rim);
+			}
 			scene.environment = env;
 		}
 		if (value.kind == "sky") {

@@ -59,17 +59,16 @@ class LightingPanel extends Box {
 		_rim.direction = new Vector3D(-0.6, -1, 0.45);
 		_rim.innerAngle = 24;
 		_rim.outerAngle = 45;
-		#if (js && html5 && !wechat)
-		var query:js.html.URLSearchParams = new js.html.URLSearchParams(js.Browser.window.location.search);
-		if (query.get("sky") == "cube") _skyMode = 2;
-		_rotateSky = query.get("spin") == "on";
-		var yaw:Float = Std.parseFloat(query.get("yaw") ?? "0");
+		if (SafeWeb.query("sky") == "cube") _skyMode = 2;
+		_rotateSky = SafeWeb.query("spin") == "on";
+		var rawYaw:String = SafeWeb.query("yaw");
+		var yaw:Float = rawYaw == null ? 0 : Std.parseFloat(rawYaw);
 		if (Math.isFinite(yaw)) _env.skyRotationY = yaw;
-		_on = query.get("lighting") != "off";
-		_shadow = query.get("shadow") == "off" ? 0 : query.get("shadow") == "hard" ? 1 : 2;
-		_effects = query.get("particles") == "on";
-		if (query.get("bloom") == "on") _env.bloomStrength = 0.9;
-		#end
+		_on = SafeWeb.query("lighting") != "off";
+		var shadow:String = SafeWeb.query("shadow");
+		_shadow = shadow == "off" ? 0 : shadow == "hard" ? 1 : 2;
+		_effects = SafeWeb.query("particles") == "on";
+		if (SafeWeb.query("bloom") == "on") _env.bloomStrength = 0.9;
 		for (index in 0...8) {
 			var item:Box = new Box();
 			item.x = index * 77;

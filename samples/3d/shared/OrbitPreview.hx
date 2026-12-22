@@ -6,8 +6,9 @@ import hx.display3d.Scene3D;
 import hx.events.Event;
 import hx.events.KeyboardEvent;
 import hx.events.MouseEvent;
+import hx.events.TouchEvent;
 import hx.geom.Vector3D;
-#if (js && html5 && !wechat)
+#if (js && html5)
 import js.Browser;
 import js.html.CanvasElement;
 import js.html.WheelEvent;
@@ -37,8 +38,24 @@ class OrbitPreview {
 	private var _startYaw:Float;
 	private var _startElevation:Float;
 	private var _offsetX:Float = 0;
-	#if (js && html5 && !wechat)
+	private var _touchPointId:Int = -1;
+	private var _nativeX:Float = 0;
+	private var _nativeY:Float = 0;
+	private var _pinchPointA:Int = -1;
+	private var _pinchPointB:Int = -1;
+	private var _pinchAX:Float = 0;
+	private var _pinchAY:Float = 0;
+	private var _pinchBX:Float = 0;
+	private var _pinchBY:Float = 0;
+	private var _nativePinchDistance:Float = 0;
+	private var _dom:Bool = false;
+	#if (js && html5)
 	private var _canvas:CanvasElement;
+	private var _touchId:Int = -1;
+	private var _pinchA:Int = -1;
+	private var _pinchB:Int = -1;
+	private var _domPinchDistance:Float = 0;
+	private var _domPinching:Bool = false;
 	private var _left:Float;
 	private var _top:Float;
 	private var _scaleX:Float;
@@ -51,22 +68,17 @@ class OrbitPreview {
 		_camera = camera;
 		stage.addEventListener(Event.DEACTIVATE, cancel);
 		stage.addEventListener(Event.RESIZE, cancel);
-		#if (js && html5 && !wechat)
-		_canvas = cast Browser.document.querySelector("#openfl-content canvas, #stage canvas");
-		if (_canvas != null) {
-			Browser.window.addEventListener("mousedown", mouseDown, true);
-			Browser.window.addEventListener("keydown", browserKey);
-			_canvas.addEventListener("wheel", wheel, {passive:false});
-			_canvas.addEventListener("dblclick", doubleClick);
-			Browser.window.addEventListener("blur", blur);
-			return;
-		}
+		#if (js && html5)
+		if (setupDom()) return;
 		#end
 		stage.addEventListener(KeyboardEvent.KEY_DOWN, key);
 		stage.addEventListener(MouseEvent.MOUSE_DOWN, nativeDown);
 		stage.addEventListener(MouseEvent.MOUSE_MOVE, nativeMove);
 		stage.addEventListener(MouseEvent.MOUSE_UP, nativeUp);
 		stage.addEventListener(MouseEvent.MOUSE_WHEEL, nativeWheel);
+		stage.addEventListener(TouchEvent.TOUCH_BEGIN, nativeTouchDown);
+		stage.addEventListener(TouchEvent.TOUCH_MOVE, nativeTouchMove);
+		stage.addEventListener(TouchEvent.TOUCH_END, nativeTouchEnd);
 	}
 
 	/** 两个示例的默认相机都在目标的正 Z 侧。切换场景时重新指定基准镜头。 */
@@ -122,7 +134,7 @@ class OrbitPreview {
 	}
 
 	private function start(x:Float, y:Float):Bool {
-		if (!accepts(x, y)) return false;
+		if (_pressed || !accepts(x, y)) return false;
 		_pressed = true;
 		_dragging = false;
 		_startX = x;
@@ -162,17 +174,77 @@ class OrbitPreview {
 	}
 
 	private function cancel(event:Event):Void {
-		#if (js && html5 && !wechat)
-		if (_pressed && _canvas != null) {
+		#if (js && html5)
+		if (_pressed && _dom && _canvas != null) {
 			Browser.window.removeEventListener("mousemove", mouseMove, true);
 			Browser.window.removeEventListener("mouseup", mouseUp, true);
 			_canvas.style.cursor = "";
 		}
+		_touchId = -1;
+		_domPinching = false;
+		_pinchA = _pinchB = -1;
+		_domPinchDistance = 0;
 		#end
+		_touchPointId = _pinchPointA = _pinchPointB = -1;
+		_nativePinchDistance = 0;
 		_pressed = _dragging = false;
 	}
 
-	#if (js && html5 && !wechat)
+	#if (js && html5)
+	/** 只在浏览器 DOM 存在且具备所需方法时接管画布指针与触控；失败则退回舞台事件。 */
+	private function setupDom():Bool {
+		try {
+			if (!js.Syntax.code("typeof window !== 'undefined' && typeof document !== 'undefined'")) return false;
+			var doc:Dynamic = Browser.document;
+			var win:Dynamic = Browser.window;
+			if (doc == null || win == null || !Reflect.isFunction(Reflect.field(win, "addEventListener"))
+				|| !Reflect.isFunction(Reflect.field(doc, "querySelector"))) return false;
+			var found:Dynamic = Reflect.callMethod(doc, Reflect.field(doc, "querySelector"), ["#openfl-content canvas, #stage canvas"]);
+			if (found == null || !Reflect.isFunction(Reflect.field(found, "addEventListener"))
+				|| !Reflect.isFunction(Reflect.field(found, "getBoundingClientRect"))) return false;
+			_canvas = cast found;
+			win.addEventListener("mousedown", mouseDown, true);
+			win.addEventListener("keydown", browserKey);
+			_canvas.addEventListener("wheel", wheel, {passive: false});
+			_canvas.addEventListener("dblclick", doubleClick);
+			_canvas.addEventListener("touchstart", touchStart, {passive: false});
+			_canvas.addEventListener("touchmove", touchMove, {passive: false});
+			_canvas.addEventListener("touchend", touchEnd, {passive: false});
+			_canvas.addEventListener("touchcancel", touchCancel, {passive: false});
+			win.addEventListener("blur", blur);
+			_dom = true;
+			return true;
+		} catch (_:Dynamic) {
+			teardownDom();
+			return false;
+		}
+	}
+
+	private function teardownDom():Void {
+		if (!_dom && _canvas == null) return;
+		try {
+			var win:Dynamic = Browser.window;
+			if (win != null && Reflect.isFunction(Reflect.field(win, "removeEventListener"))) {
+				win.removeEventListener("mousedown", mouseDown, true);
+				win.removeEventListener("keydown", browserKey);
+				win.removeEventListener("blur", blur);
+			}
+		} catch (_:Dynamic) {}
+		if (_canvas != null) {
+			try {
+				_canvas.removeEventListener("wheel", wheel);
+				_canvas.removeEventListener("dblclick", doubleClick);
+				_canvas.removeEventListener("touchstart", touchStart);
+				_canvas.removeEventListener("touchmove", touchMove);
+				_canvas.removeEventListener("touchend", touchEnd);
+				_canvas.removeEventListener("touchcancel", touchCancel);
+			} catch (_:Dynamic) {}
+		}
+		_dom = false;
+		_canvas = null;
+		_touchId = -1;
+	}
+
 	private function measure():Bool {
 		var rect:js.html.DOMRect = _canvas.getBoundingClientRect();
 		if (rect.width <= 0 || rect.height <= 0) return false;
@@ -184,7 +256,7 @@ class OrbitPreview {
 	}
 
 	private function mouseDown(event:js.html.MouseEvent):Void {
-		if (!enabled || event.target != _canvas || event.button != 0 || !measure()) return;
+		if (!_dom || !enabled || _pressed || _touchId >= 0 || event.target != _canvas || event.button != 0 || !measure()) return;
 		if (!start((event.clientX - _left) * _scaleX, (event.clientY - _top) * _scaleY)) return;
 		// 只有从观察区开始的手势交给镜头，避免在按钮上松开时合成一次二维点击。
 		event.stopPropagation();
@@ -205,6 +277,132 @@ class OrbitPreview {
 		finish((event.clientX - _left) * _scaleX, (event.clientY - _top) * _scaleY);
 	}
 
+	private function changedTouch(event:js.html.TouchEvent, id:Int):Dynamic {
+		var list:Dynamic = untyped event.changedTouches;
+		if (list == null) return null;
+		var count:Int = Std.int(list.length);
+		for (i in 0...count) {
+			var touch:Dynamic = list[i];
+			if (id < 0 || Std.int(touch.identifier) == id) return touch;
+		}
+		return null;
+	}
+
+	private function findTouch(list:Dynamic, id:Int):Dynamic {
+		if (list == null) return null;
+		var count:Int = Std.int(list.length);
+		for (i in 0...count) {
+			var touch:Dynamic = list[i];
+			if (Std.int(touch.identifier) == id) return touch;
+		}
+		return null;
+	}
+
+	/** 双指必须从画布内开始，且两根手指的起点都通过 allow 过滤。 */
+	private function acceptedPinchTouch(touch:Dynamic):Bool {
+		if (_canvas == null || touch.target != _canvas) return false;
+		if (_touchId >= 0 && _pressed && Std.int(touch.identifier) == _touchId) return accepts(_startX, _startY);
+		if (!measure()) return false;
+		return accepts((touch.clientX - _left) * _scaleX, (touch.clientY - _top) * _scaleY);
+	}
+
+	private function beginDomPinch(list:Dynamic):Bool {
+		if (list == null || Std.int(list.length) != 2) return false;
+		var a:Dynamic = list[0], b:Dynamic = list[1];
+		if (!acceptedPinchTouch(a) || !acceptedPinchTouch(b)) return false;
+		var dx:Float = a.clientX - b.clientX, dy:Float = a.clientY - b.clientY;
+		var distance:Float = Math.sqrt(dx * dx + dy * dy);
+		if (!(distance > 0)) return false;
+		_pinchA = Std.int(a.identifier);
+		_pinchB = Std.int(b.identifier);
+		_domPinchDistance = distance;
+		_domPinching = true;
+		_pressed = _dragging = false;
+		_touchId = -1;
+		return true;
+	}
+
+	private function updateDomPinch(list:Dynamic):Void {
+		var a:Dynamic = findTouch(list, _pinchA), b:Dynamic = findTouch(list, _pinchB);
+		if (a == null || b == null) {
+			_domPinching = false;
+			return;
+		}
+		var dx:Float = a.clientX - b.clientX, dy:Float = a.clientY - b.clientY;
+		var distance:Float = Math.sqrt(dx * dx + dy * dy);
+		if (distance > 0 && _domPinchDistance > 0) zoom(Math.log(distance / _domPinchDistance) * 1.35);
+		_domPinchDistance = distance;
+	}
+
+	private function touchStart(event:js.html.TouchEvent):Void {
+		if (!enabled) return;
+		if (_domPinching) {
+			if (event.cancelable) event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
+		var active:Dynamic = untyped event.touches;
+		if (active != null && Std.int(active.length) >= 2) {
+			if (beginDomPinch(active)) {
+				if (event.cancelable) event.preventDefault();
+				event.stopPropagation();
+			}
+			return;
+		}
+		if (_pressed || _touchId >= 0 || !measure()) return;
+		var touch:Dynamic = changedTouch(event, -1);
+		if (touch == null || touch.target != _canvas) return;
+		var x:Float = (touch.clientX - _left) * _scaleX;
+		var y:Float = (touch.clientY - _top) * _scaleY;
+		if (!start(x, y)) return;
+		_touchId = Std.int(touch.identifier);
+		if (event.cancelable) event.preventDefault();
+		event.stopPropagation();
+	}
+
+	private function touchMove(event:js.html.TouchEvent):Void {
+		if (!enabled) return;
+		var active:Dynamic = untyped event.touches;
+		if (_domPinching) {
+			updateDomPinch(active);
+			if (event.cancelable) event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
+		if (_touchId < 0 || !_pressed) return;
+		var touch:Dynamic = changedTouch(event, _touchId);
+		if (touch == null) return;
+		move((touch.clientX - _left) * _scaleX, (touch.clientY - _top) * _scaleY);
+		if (event.cancelable) event.preventDefault();
+		event.stopPropagation();
+	}
+
+	private function touchEnd(event:js.html.TouchEvent):Void {
+		if (_domPinching) {
+			var remaining:Dynamic = untyped event.touches;
+			if (remaining == null || Std.int(remaining.length) < 2) {
+				_domPinching = false;
+				_pinchA = _pinchB = -1;
+			}
+			if (event.cancelable) event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
+		if (_touchId < 0) return;
+		var touch:Dynamic = changedTouch(event, _touchId);
+		if (touch == null) return;
+		var x:Float = (touch.clientX - _left) * _scaleX;
+		var y:Float = (touch.clientY - _top) * _scaleY;
+		_touchId = -1;
+		if (event.cancelable) event.preventDefault();
+		event.stopPropagation();
+		finish(x, y);
+	}
+
+	private function touchCancel(_:js.html.TouchEvent):Void {
+		cancel(null);
+	}
+
 	private function blur(_:js.html.Event):Void cancel(null);
 
 	private function browserKey(event:js.html.KeyboardEvent):Void {
@@ -214,7 +412,7 @@ class OrbitPreview {
 	}
 
 	private function doubleClick(event:js.html.MouseEvent):Void {
-		if (enabled && measure() && accepts((event.clientX - _left) * _scaleX, (event.clientY - _top) * _scaleY)) reset();
+		if (enabled && _dom && measure() && accepts((event.clientX - _left) * _scaleX, (event.clientY - _top) * _scaleY)) reset();
 	}
 
 	private function wheel(event:WheelEvent):Void {
@@ -232,25 +430,84 @@ class OrbitPreview {
 	private function nativeWheel(e:MouseEvent):Void {
 		if (accepts(e.stageX, e.stageY)) zoom(e.delta * 0.05);
 	}
+	private inline function nativePinchDistance():Float {
+		var dx:Float = _pinchAX - _pinchBX, dy:Float = _pinchAY - _pinchBY;
+		return Math.sqrt(dx * dx + dy * dy);
+	}
+
+	private function nativeTouchDown(e:TouchEvent):Void {
+		if (!enabled || _pinchPointA >= 0) return;
+		if (_touchPointId >= 0 && e.touchPointID != _touchPointId) {
+			// 第二根手指必须通过手势起点过滤，避免从工具条或允许区域外加入时劫持镜头。
+			if (!accepts(_startX, _startY) || !accepts(e.stageX, e.stageY)) return;
+			// 第二根手指加入后结束单指拖拽，改用双指距离缩放。
+			_pinchPointA = _touchPointId;
+			_pinchAX = _nativeX;
+			_pinchAY = _nativeY;
+			_pinchPointB = e.touchPointID;
+			_pinchBX = e.stageX;
+			_pinchBY = e.stageY;
+			_nativePinchDistance = nativePinchDistance();
+			_touchPointId = -1;
+			_pressed = _dragging = false;
+			return;
+		}
+		if (_pressed || _touchPointId >= 0) return;
+		if (!start(e.stageX, e.stageY)) return;
+		_touchPointId = e.touchPointID;
+		_nativeX = e.stageX;
+		_nativeY = e.stageY;
+	}
+
+	private function nativeTouchMove(e:TouchEvent):Void {
+		if (!enabled) return;
+		if (_pinchPointA >= 0) {
+			if (e.touchPointID == _pinchPointA) {
+				_pinchAX = e.stageX;
+				_pinchAY = e.stageY;
+			} else if (e.touchPointID == _pinchPointB) {
+				_pinchBX = e.stageX;
+				_pinchBY = e.stageY;
+			} else return;
+			var distance:Float = nativePinchDistance();
+			if (distance > 0 && _nativePinchDistance > 0) zoom(Math.log(distance / _nativePinchDistance) * 1.35);
+			_nativePinchDistance = distance;
+			return;
+		}
+		if (!_pressed || _touchPointId != e.touchPointID) return;
+		_nativeX = e.stageX;
+		_nativeY = e.stageY;
+		move(e.stageX, e.stageY);
+	}
+
+	private function nativeTouchEnd(e:TouchEvent):Void {
+		if (_pinchPointA >= 0) {
+			if (e.touchPointID == _pinchPointA || e.touchPointID == _pinchPointB) {
+				_pinchPointA = _pinchPointB = -1;
+				_nativePinchDistance = 0;
+			}
+			return;
+		}
+		if (!_pressed || _touchPointId != e.touchPointID) return;
+		_touchPointId = -1;
+		finish(e.stageX, e.stageY);
+	}
 
 	public function dispose():Void {
 		enabled = false;
 		_stage.removeEventListener(Event.DEACTIVATE, cancel);
 		_stage.removeEventListener(Event.RESIZE, cancel);
 		_stage.removeEventListener(KeyboardEvent.KEY_DOWN, key);
-		#if (js && html5 && !wechat)
-		if (_canvas != null) {
-			Browser.window.removeEventListener("mousedown", mouseDown, true);
-			Browser.window.removeEventListener("keydown", browserKey);
-			_canvas.removeEventListener("wheel", wheel);
-			_canvas.removeEventListener("dblclick", doubleClick);
-			Browser.window.removeEventListener("blur", blur);
-		}
+		#if (js && html5)
+		teardownDom();
 		#end
 		_stage.removeEventListener(MouseEvent.MOUSE_DOWN, nativeDown);
 		_stage.removeEventListener(MouseEvent.MOUSE_MOVE, nativeMove);
 		_stage.removeEventListener(MouseEvent.MOUSE_UP, nativeUp);
 		_stage.removeEventListener(MouseEvent.MOUSE_WHEEL, nativeWheel);
+		_stage.removeEventListener(TouchEvent.TOUCH_BEGIN, nativeTouchDown);
+		_stage.removeEventListener(TouchEvent.TOUCH_MOVE, nativeTouchMove);
+		_stage.removeEventListener(TouchEvent.TOUCH_END, nativeTouchEnd);
 		allow = null;
 		onClick = null;
 	}

@@ -7,7 +7,9 @@ import hx.core.Hxmaker;
 import hx.core.Render;
 import hx.display.Stage;
 import hx.events.FutureErrorEvent;
+import hx.render3d.DeviceCapabilities3D;
 import hx.render3d.RenderProfile3D;
+import hx.render3d.RenderStats3D;
 import js.Browser;
 
 /** 只在用户明确启动后采样。切换负载、建模、预热和保存报告都排除在采样窗口之外。 */
@@ -89,7 +91,7 @@ class GameStage extends Stage {
 			resetWindow();
 			idleHint();
 		};
-		for (id in ["sky","projection","spatial","lod","pose","regionMode","budget","hold","count","drawMode","indexed","chunk","batch","skin","animation","lighting","shadow","bloom","gpuTimer"])
+		for (id in ["sky","projection","spatial","lod","pose","regionMode","budget","hold","count","drawMode","indexed","chunk","batch","skin","animation","lighting","shadow","bloom","gpuTimer","quality","lights"])
 			Panel.el(id).onchange = function(_) change();
 		Panel.el("scope").onchange = Panel.el("duration").onchange = function(_) idleHint();
 		Panel.el("reset").onclick = function(_) {
@@ -143,10 +145,23 @@ class GameStage extends Stage {
 		if (yaw != null && [0,45,90,180,270].indexOf(yaw) >= 0) c.yaw = yaw;
 		var pose:String = query.get("pose");
 		if (Cases.actor(c.kind) && ["full","lod","sync","shared"].indexOf(pose) >= 0) c.pose = pose;
+		var quality:String = query.get("quality");
+		if (["default","auto","low","medium","high"].indexOf(quality) >= 0) c.quality = quality;
+		var lights:String = query.get("lights");
+		if (lights == "0" || lights == "1" || lights == "2") c.lights = Std.parseInt(lights);
+		var shadow:String = query.get("shadow");
+		if (["0","256","512","1024","2048"].indexOf(shadow) >= 0) {
+			c.shadow = Std.parseInt(shadow);
+			if (c.shadow > 0) c.lighting = true;
+		}
+		var bloom:String = query.get("bloom");
+		if (bloom == "on") c.bloom = true;
+		else if (bloom == "off") c.bloom = false;
 		c.spatial = Cases.repeated(c.kind) && query.get("spatial") == "on";
 		c.lod = c.kind == "spheres" && c.draw != "static" && query.get("lod") == "on";
 		if (Cases.actor(c.kind) || Cases.repeated(c.kind)) c.perspective = query.get("projection") == "perspective";
-		if (query.get("scope") == "spatial") Panel.select("scope").value = "spatial";
+		var scope:String = query.get("scope");
+		if (scope == "spatial" || scope == "quality") Panel.select("scope").value = scope;
 		c.indexed = query.get("indexed") != "off";
 		choose(c);
 		lock(false);
@@ -190,6 +205,8 @@ class GameStage extends Stage {
 		Panel.input("lighting").checked = c.lighting;
 		Panel.input("bloom").checked = c.bloom;
 		Panel.input("gpuTimer").checked = c.gpuTimer;
+		Panel.select("quality").value = Cases.quality(c);
+		Panel.select("lights").value = Std.string(Cases.lights(c));
 		if (!displayOnly) change();
 	}
 
@@ -209,7 +226,7 @@ class GameStage extends Stage {
 		var lit:Bool = !noLights && Panel.input("lighting").checked;
 		Panel.select("count").disabled = kind == "empty";
 		Panel.select("batch").disabled = Panel.select("skin").disabled = !actor;
-		Panel.select("shadow").disabled = Panel.input("bloom").disabled = !lit;
+		Panel.select("shadow").disabled = Panel.input("bloom").disabled = Panel.select("lights").disabled = !lit;
 		Panel.input("animation").disabled = !actor && kind != "particles" && kind != "culling" && !(kind == "crops" && draw == "instance");
 		if (Panel.input("animation").disabled) Panel.input("animation").checked = false;
 		var sky:String = lit ? Panel.select("sky").value : "off";
@@ -231,7 +248,8 @@ class GameStage extends Stage {
 			draw:draw, chunk:draw == "plain" ? 0 : Std.parseInt(Panel.select("chunk").value), indexed:Panel.select("indexed").value == "yes",
 			kind:kind, count:Std.parseInt(Panel.select("count").value), batch:Panel.select("batch").value, skin:Panel.select("skin").value,
 			animation:Panel.input("animation").checked, lighting:lit, shadow:lit ? Std.parseInt(Panel.select("shadow").value) : 0,
-			bloom:lit && Panel.input("bloom").checked, gpuTimer:Panel.input("gpuTimer").checked
+			bloom:lit && Panel.input("bloom").checked, gpuTimer:Panel.input("gpuTimer").checked, quality:Panel.select("quality").value,
+			lights:Std.parseInt(Panel.select("lights").value)
 		};
 		if (_world != null) {
 			_world.configure(_config);
@@ -247,6 +265,7 @@ class GameStage extends Stage {
 		Panel.select("duration").disabled = cycle;
 		Panel.text("status", cycle ? "手动启动后创建和释放角色 100 轮。" :
 			Panel.select("scope").value == "spatial" ? "11 项固定对照，分别比较空间索引、几何 LOD、姿态与天空。" :
+			Panel.select("scope").value == "quality" ? "5 项画质对照，相同相机、光照、1024 阴影、两盏局部光与泛光请求。" :
 			_config.kind == "sky" && !all ? "拖拽环视天空，选择 0 个材质球可单独观察背景。" :
 			Panel.select("scope").value == "regions" ? "9 项固定对照，覆盖三种处理方式和三档预算。" :
 			_config.kind == "zones" && !all ? "采样时依次经过 A、B、C，再返回并卸载。" :
@@ -267,7 +286,7 @@ class GameStage extends Stage {
 		var manual:Bool = !active && !_lost && _world != null;
 		if (_world != null) _world.orbit.enabled = manual;
 		Panel.input("resetView").disabled = !manual;
-		Panel.text("cameraHint", active ? "采样中 · 镜头已锁定" : "拖拽旋转 · 滚轮缩放");
+		Panel.text("cameraHint", active ? "采样中 · 镜头已锁定" : "拖拽旋转 · 滚轮/双指缩放");
 		Panel.input("rebind").disabled = active || _lost;
 		Panel.input("restore").disabled = active || _lost || _gl == null;
 		Panel.input("options").disabled = active || _lost;
@@ -286,6 +305,7 @@ class GameStage extends Stage {
 			case "spatial": Cases.spatialSuite(_config.gpuTimer);
 			case "regions": Cases.regionSuite(_config.gpuTimer);
 			case "geometry": Cases.geometrySuite(_config.gpuTimer);
+			case "quality": Cases.qualitySuite(_config.gpuTimer);
 			default: [_config];
 		};
 		_index = 0;
@@ -356,10 +376,22 @@ class GameStage extends Stage {
 		if (_disposed || _phase != "finish") return;
 		var p:RenderProfile3D = _world.scene.stats.profile;
 		var actualSkin:String = _recorder.sawGpu ? (_recorder.sawCpu ? "mixed" : "gpu") : _recorder.sawCpu ? "cpu" : "none";
+		var stats:RenderStats3D = _world.scene.stats;
+		var caps:DeviceCapabilities3D = stats.device;
 		var runtime:Dynamic = {
 			actualSkin:actualSkin, multiTextureUsed:_recorder.sawMulti, hardwareInstances:_recorder.sawHardware, fallbackInstances:_recorder.sawFallback, usedIndices:_recorder.sawIndex,
-			width:p.width, height:p.height, api:_api, renderer:_rendererName, depthBits:_world.scene.stats.depthBits, vao:p.vao,
+			width:p.width, height:p.height, api:_api, renderer:_rendererName, depthBits:stats.depthBits, vao:p.vao,
 			devicePixelRatio:Browser.window.devicePixelRatio, browser:Browser.navigator.userAgent, gpuTimer:p.gpuSupported,
+			gpuTimerState:Std.string(stats.gpuTimerState), qualityRequested:Cases.quality(_world.config), lightsRequested:Cases.lights(_world.config),
+			qualityEffective:Std.string(stats.effectiveQuality), effectiveShadows:stats.effectiveShadows,
+			effectiveShadowSize:stats.effectiveShadowSize, effectiveLocalLights:stats.effectiveLocalLights, effectiveBloom:stats.effectiveBloom,
+			device:caps == null ? null : {
+				textureSlots:caps.textureSlots, vertexUniformVectors:caps.vertexUniformVectors, maxTextureSize:caps.maxTextureSize,
+				maxCubeMapSize:caps.maxCubeMapSize, maxRenderbufferSize:caps.maxRenderbufferSize, maxShadowSize:caps.maxShadowSize,
+				maxVertexAttribs:caps.maxVertexAttribs, vao:caps.vao, instancing:caps.instancing, uintIndices:caps.uintIndices,
+				multiTexture:caps.multiTexture, recommended:Std.string(caps.recommended), gpuTimerCompiled:caps.gpuTimerCompiled,
+				gpuTimerSupported:caps.gpuTimerSupported, warning:caps.warning
+			},
 			warmupMs:WARMUP, duration:_world.config.kind == "cycle" ? "100轮" : _seconds + "秒"
 		};
 		var c:CaseConfig = _world.config;
@@ -369,6 +401,26 @@ class GameStage extends Stage {
 		if (c.spatial || c.lod || c.pose != "full" || c.perspective || c.sky != (c.lighting ? "gradient" : "off"))
 			signature += Json.stringify([c.spatial,c.lod,c.pose,c.perspective,c.sky,c.yaw]);
 		if (c.kind == "zones") signature += Json.stringify([c.regionMode,c.budget,c.hold]);
+		var quality:String = Cases.quality(c);
+		var requestedLights:Int = Cases.lights(c);
+		var actualShadow:Bool = stats.effectiveShadows;
+		var actualShadowSize:Int = stats.effectiveShadowSize;
+		var actualLocal:Int = stats.effectiveLocalLights;
+		var actualBloom:Bool = stats.effectiveBloom;
+		if (quality != "default") {
+			signature += Json.stringify([quality, runtime.qualityEffective, actualShadow, actualShadowSize, actualLocal, actualBloom, requestedLights]);
+		} else if (requestedLights != 1) {
+			signature += Json.stringify(["lights", requestedLights, actualShadow, actualShadowSize, actualLocal, actualBloom]);
+		} else {
+			// 默认档在设备能力足够且效果正常时保持旧签名；实际路径降级时附加实际结果，避免与正常基线误比。
+			var baseLighting:Bool = c.lighting && c.kind != "particles" && c.kind != "empty";
+			var requestedShadows:Bool = baseLighting && c.shadow > 0;
+			var expectedShadowSize:Int = requestedShadows ? c.shadow : 0;
+			var requestedLocal:Int = baseLighting ? requestedLights : 0;
+			var requestedBloom:Bool = baseLighting && c.bloom;
+			if (actualShadow != requestedShadows || actualShadowSize != expectedShadowSize || actualLocal != requestedLocal || actualBloom != requestedBloom)
+				signature += Json.stringify(["actual", actualShadow, actualShadowSize, actualLocal, actualBloom]);
+		}
 		var result:Dynamic = _recorder.finish(_world, runtime, signature);
 		_history.save(result);
 		_index++;

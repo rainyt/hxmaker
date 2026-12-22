@@ -72,7 +72,7 @@ mesh.castShadow = true;
 | 默认效果，更新阴影 | 10 | 3 | 1 | 0 | 0 | 14 |
 | 更新阴影并开启粒子和泛光 | 10 | 3 | 1 | 1 | 3 | 18 |
 
-HTML5 示例支持 `?lighting=off`、`?shadow=off`、`?shadow=hard`、`?particles=on&bloom=on`，可与原有 `batch` 和 `skin` 参数组合。移动端优先关闭泛光，使用 512 阴影或关闭阴影，按需启用局部光。绘制次数不能替代目标设备上的 CPU、GPU 帧耗时测量。
+HTML5 示例支持 `?lighting=off`、`?shadow=off`、`?shadow=hard`、`?particles=on&bloom=on`，可与原有 `batch`、`skin` 和 `quality=default|auto|low|medium|high` 参数组合。移动端优先关闭泛光，使用 512 阴影或关闭阴影，按需启用局部光；也可以用 `SceneQuality3D` 在运行时限制这些效果，详见[5.6 画质与设备能力](3d-quality.md)。绘制次数不能替代目标设备上的 CPU、GPU 帧耗时测量。
 
 ## 六面天空盒
 

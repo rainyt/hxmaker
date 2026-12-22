@@ -22,6 +22,9 @@ import hx.geom.Rectangle;
 import hx.geometry3d.Geometry3D;
 import hx.render3d.BatchMode3D;
 import hx.render3d.RenderStats3D;
+import hx.render3d.QualityTier3D;
+import hx.render3d.SceneQuality3D;
+import hx.events.TouchEvent;
 
 /** 两个模型共用一份几何，近处的青色方块先提交。 */
 class GameStage extends Stage {
@@ -55,18 +58,32 @@ class GameStage extends Stage {
 	private var _swatches:Array<BitmapData> = [];
 	private var _controls:Box;
 	private var _overlay:Box;
+	private var _qualityBox:Box;
+	private var _qualityLabel:Label;
+	private var _qualityIndex:Int = 0;
+	private var _shownQuality:Int = -1;
+	private var _shownEffective:QualityTier3D;
+	private var _shownDevice:Bool = false;
+	private var _lastQualityTouch:Float = -1;
+	private var _qualityTouchId:Int = -1;
+	private var _qualityTouchX:Float = 0;
+	private var _qualityTouchY:Float = 0;
+	private static inline var QUALITY_WIDTH:Int = 170;
+	private static var QUALITIES:Array<String> = ["default","auto","low","medium","high"];
 
 	override public function onStageInit():Void {
 		super.onStageInit();
 		_scene = new Scene3D();
-		#if (js && html5 && !wechat)
-		var query:js.html.URLSearchParams = new js.html.URLSearchParams(js.Browser.window.location.search);
-		_scene.batchMode = switch (query.get("batch")) {
+		_scene.batchMode = switch (SafeWeb.query("batch")) {
 			case "off": OFF;
 			case "material": MATERIAL;
 			default: MULTI_TEXTURE;
 		};
-		#end
+		var requestedQuality:String = SafeWeb.query("quality");
+		if (requestedQuality != null) {
+			var found:Int = QUALITIES.indexOf(requestedQuality);
+			if (found >= 0) _qualityIndex = found;
+		}
 		_camera = new Camera3D();
 		_camera.z = 6.5;
 		_camera.fieldOfView = 45;
@@ -93,7 +110,7 @@ class GameStage extends Stage {
 		_indicator = label("", 0, 26, 15, 0x55ddc7);
 		addChild(_indicator);
 		createBatchPanel();
-		addChild(label("左键拖拽旋转  ·  滚轮缩放  ·  双击复位", 394, 26, 13, 0xc4d8e9));
+		addChild(label("拖拽旋转  ·  滚轮/双指缩放  ·  双击或 R 复位", 394, 26, 13, 0xc4d8e9));
 		_hint = label(DEPTH_HINT, 24, 56, 15, 0xacc1df);
 		addChild(_hint);
 
@@ -119,6 +136,8 @@ class GameStage extends Stage {
 		_overlay.addChild(label("二维遮罩与文字", 16, 4, 15, 0xffffff));
 		addChild(_overlay);
 
+		createQualityBox();
+		applyQuality(false);
 		_controls = new Box();
 		var backdrop:Quad = new Quad(960, 98, 0x0b1424);
 		backdrop.x = -24;
@@ -145,15 +164,109 @@ class GameStage extends Stage {
 		_lighting.x = 24;
 		_lighting.y = 54;
 		addChild(_lighting);
-		#if (js && html5 && !wechat)
-		if (query.get("skin") == "cpu") _robots.toggleSkin();
-		#end
+		if (SafeWeb.query("skin") == "cpu") _robots.toggleSkin();
 		_orbit = new OrbitPreview(this, _scene, _camera);
-		_orbit.allow = function(x:Float, y:Float):Bool return _bound && y >= 96 && y < _controls.y - 10;
+		_orbit.allow = function(x:Float, y:Float):Bool {
+			if (!_bound || y < 96 || y >= _controls.y - 10) return false;
+			if (_qualityBox != null && x >= _qualityBox.x && x < _qualityBox.x + QUALITY_WIDTH && y >= _qualityBox.y && y < _qualityBox.y + 30) return false;
+			return true;
+		};
 		_orbit.onClick = pickMesh;
 		showMode();
 		addEventListener(Event.RESIZE, placeOverlay);
 		placeOverlay(null);
+	}
+
+	private function createQualityBox():Void {
+		_qualityBox = new Box();
+		_qualityBox.width = QUALITY_WIDTH;
+		_qualityBox.height = 30;
+		_qualityBox.mouseClickEnabled = true;
+		_qualityBox.mouseChildren = false;
+		_qualityBox.background = new Quad(QUALITY_WIDTH, 30, 0x1e344c);
+		_qualityLabel = label("", 12, 6, 14, 0xffffff);
+		_qualityBox.addChild(_qualityLabel);
+		_qualityBox.addEventListener(MouseEvent.CLICK, onQualityClick);
+		_qualityBox.addEventListener(TouchEvent.TOUCH_BEGIN, onQualityTouchBegin);
+		_qualityBox.addEventListener(TouchEvent.TOUCH_MOVE, onQualityTouchMove);
+		_qualityBox.addEventListener(TouchEvent.TOUCH_END, onQualityTouchEnd);
+		addChild(_qualityBox);
+	}
+
+	private static function qualityTitle(value:String):String {
+		return switch (value) {
+			case "auto": "自动";
+			case "low": "低";
+			case "medium": "中";
+			case "high": "高";
+			default: "默认";
+		};
+	}
+
+	private function applyQuality(notify:Bool = true):Void {
+		var value:String = QUALITIES[_qualityIndex];
+		_scene.quality = switch (value) {
+			case "low": SceneQuality3D.low();
+			case "medium": SceneQuality3D.medium();
+			case "high": SceneQuality3D.high();
+			case "auto": SceneQuality3D.auto();
+			default: null;
+		};
+		_scene.requestRender();
+		_shownQuality = -1;
+		refreshQualityLabel();
+		if (notify) {
+			_status.data = switch (value) {
+				case "low": "画质：低。关闭阴影、泛光与局部光源，材质与环境保持原值。";
+				case "medium": "画质：中。阴影上限 512，局部光至多一盏，关闭泛光。";
+				case "high": "画质：高。保留全部已开启的效果请求。";
+				case "auto": "画质：自动。按设备能力快照保守选择，可点击继续切换。";
+				default: "画质：默认。不额外限制，沿用原有行为。";
+			};
+		}
+	}
+
+	private function refreshQualityLabel():Void {
+		var stats:RenderStats3D = _scene.stats;
+		var hasDevice:Bool = stats.device != null;
+		var effective:QualityTier3D = stats.effectiveQuality;
+		if (_shownQuality == _qualityIndex && _shownDevice == hasDevice && _shownEffective == effective) return;
+		_shownQuality = _qualityIndex;
+		_shownDevice = hasDevice;
+		_shownEffective = effective;
+		_qualityLabel.data = hasDevice
+			? "画质 " + qualityTitle(QUALITIES[_qualityIndex]) + " → " + qualityTitle(effective)
+			: "画质 " + qualityTitle(QUALITIES[_qualityIndex]);
+	}
+
+	private function cycleQuality():Void {
+		_qualityIndex = (_qualityIndex + 1) % QUALITIES.length;
+		applyQuality();
+	}
+
+	private function onQualityClick(_:MouseEvent):Void {
+		if (_lastQualityTouch >= 0 && haxe.Timer.stamp() - _lastQualityTouch < 0.5) return;
+		cycleQuality();
+	}
+
+	private function onQualityTouchBegin(event:TouchEvent):Void {
+		if (_qualityTouchId >= 0) return;
+		_qualityTouchId = event.touchPointID;
+		_qualityTouchX = event.stageX;
+		_qualityTouchY = event.stageY;
+	}
+
+	private function onQualityTouchMove(event:TouchEvent):Void {
+		if (event.touchPointID != _qualityTouchId) return;
+		var dx:Float = event.stageX - _qualityTouchX, dy:Float = event.stageY - _qualityTouchY;
+		if (dx * dx + dy * dy > 256) _qualityTouchId = -1;
+	}
+
+	private function onQualityTouchEnd(event:TouchEvent):Void {
+		if (event.touchPointID != _qualityTouchId) return;
+		_qualityTouchId = -1;
+		_lastQualityTouch = haxe.Timer.stamp();
+		cycleQuality();
 	}
 
 	private function createBatchPanel():Void {
@@ -207,6 +320,7 @@ class GameStage extends Stage {
 				if (stats.lastError != null) _status.data = stats.lastError;
 			}
 		}
+		refreshQualityLabel();
 		if (!_scene.autoRender) return;
 		if (_mode == 2) {
 			_lighting.updateSky(dt);
@@ -346,6 +460,10 @@ class GameStage extends Stage {
 		_overlay.y = Math.round((stageHeight - 30) / 2);
 		_controls.x = 24;
 		_controls.y = stageHeight - 88;
+		if (_qualityBox != null) {
+			_qualityBox.x = stageWidth - QUALITY_WIDTH - 20;
+			_qualityBox.y = 88;
+		}
 	}
 
 	private function label(value:String, x:Float, y:Float, size:Int, color:Int):Label {

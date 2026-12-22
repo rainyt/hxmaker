@@ -25,7 +25,7 @@ i{display:inline-block;background:var(--accent);width:7px;height:7px;border-radi
 #resolution{font-family:var(--mono)}
 #surface{width:100%;aspect-ratio:16/9;position:relative;overflow:hidden;background:#0b1521;margin:auto}
 #stage{width:960px;height:540px;position:absolute;top:0;left:0;transform-origin:0 0}
-#stage canvas{display:block}
+#stage canvas{display:block;touch-action:none}
 .strip{display:grid;grid-template-columns:repeat(4,1fr);padding:17px 0;border-top:1px solid var(--edge);background:#111d2c}
 .strip>div{padding:0 clamp(12px,1.6vw,26px);border-right:1px solid var(--edge)}
 .strip>div:last-child{border:0}
@@ -57,7 +57,7 @@ input{accent-color:var(--accent);margin:0;width:15px;height:15px}
 .rows{margin-top:10px}
 .row{justify-content:space-between;padding:4px 0;color:#9eb2c7;font-size:13px}
 .row b{font:500 13px var(--mono);color:#e7f0fc}
-.details{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.details{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
 .tablewrap{overflow:auto;max-height:310px;margin-top:12px}
 table{width:100%;font-size:13px;text-align:right;border-collapse:collapse;white-space:nowrap}
 td,th{padding:10px 9px;border-bottom:1px solid var(--edge)}

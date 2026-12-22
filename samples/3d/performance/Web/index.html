@@ -18,7 +18,7 @@
 </header>
 <div class="workspace">
 <section class="view">
-<div class="viewbar"><span id="live"><i></i>实时预览</span><strong id="caseName">加载场景</strong><span class="spacer"></span><small id="path"></small><small id="resolution">—</small><span id="cameraHint">拖拽旋转 · 滚轮缩放</span><button class="text" id="resetView" disabled>复位镜头</button></div>
+<div class="viewbar"><span id="live"><i></i>实时预览</span><strong id="caseName">加载场景</strong><span class="spacer"></span><small id="path"></small><small id="resolution">—</small><span id="cameraHint">拖拽旋转 · 滚轮/双指缩放</span><button class="text" id="resetView" disabled>复位镜头</button></div>
 <div id="surface"><div id="stage"></div></div>
 <div class="strip">
 <div><span>帧率 <small>FPS</small></span><b id="fps">—</b></div>
@@ -52,6 +52,10 @@
 <label id="countLabel"><span id="unit">角色数量</span><select id="count"></select></label>
 <label>阴影分辨率<select id="shadow"><option value="0">关闭</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></label>
 </div>
+<div class="pair">
+<label>画质档位<select id="quality"><option value="default">默认（不限制）</option><option value="auto">自动（按设备）</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label>
+<label>局部光源<select id="lights"><option value="0">关闭</option><option value="1" selected>1 盏</option><option value="2">2 盏</option></select></label>
+</div>
 <div class="pair" id="modelSettings">
 <label>合批策略<select id="batch"><option value="multi">多纹理</option><option value="material">同材质</option><option value="off">关闭</option></select></label>
 <label>蒙皮方式<select id="skin"><option value="gpu">优先 GPU</option><option value="cpu">强制 CPU</option></select></label>
@@ -73,7 +77,7 @@
 <label><input type="checkbox" id="gpuTimer" checked>GPU 计时</label>
 </div>
 <div class="pair">
-<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option><option value="regions">跨区对照</option><option value="spatial">5.5 性能对照</option></select></label>
+<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option><option value="regions">跨区对照</option><option value="spatial">5.5 性能对照</option><option value="quality">5.6 画质对照</option></select></label>
 <label>每项时长<select id="duration"><option value="5">5 秒</option><option value="15" selected>15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="1800">30 分钟</option></select></label>
 </div>
 </fieldset>
@@ -108,6 +112,7 @@
 <section><h2>渲染提交</h2><div id="draw" class="rows"></div></section>
 <section><h2>场景与裁剪</h2><div id="nodes" class="rows"></div></section>
 <section><h2>资源与上传</h2><div id="buffers" class="rows"></div></section>
+<section><h2>画质与设备</h2><div id="qualityPanel" class="rows"></div></section>
 </div>
 <section class="history">
 <div class="head"><h2>本机基线</h2><small id="historyInfo">同配置自动对比上一条结果</small></div>

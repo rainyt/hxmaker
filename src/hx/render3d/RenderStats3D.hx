@@ -1,5 +1,8 @@
 package hx.render3d;
 
+import hx.render3d.QualityTier3D;
+import hx.render3d.GpuTimerState3D;
+
 /** 最近一次主场景提交的统计，独立于二维批次统计。 */
 class RenderStats3D {
 	#if hxmaker_3d_profile
@@ -76,6 +79,34 @@ class RenderStats3D {
 	public var cpuSkinnedMeshes(default, null):Int = 0;
 	public var depthBits(default, null):Int = 0;
 	public var lastError(default, null):String;
+	/** 当前设备的能力快照。解绑、上下文丢失或尚未建立设备时为 null。 */
+	public var device(default, null):DeviceCapabilities3D;
+	/** 场景请求的画质档位，未配置为 default。 */
+	public var requestedQuality(default, null):String = "default";
+	/** 实际生效的画质档位；default 对应 high（保留全部请求）。 */
+	public var effectiveQuality(default, null):QualityTier3D = HIGH;
+	public var effectiveShadows(default, null):Bool = false;
+	/** 实际阴影目标边长，未启用或尚未建立目标为 0。 */
+	public var effectiveShadowSize(default, null):Int = 0;
+	/** 实际打包并生效的局部光源数量。 */
+	public var effectiveLocalLights(default, null):Int = 0;
+	public var effectiveBloom(default, null):Bool = false;
+	public var gpuTimerState(default, null):GpuTimerState3D = UNCOMPILED;
+
+	@:noCompletion public inline function recordDevice(value:DeviceCapabilities3D):Void {
+		device = value;
+	}
+
+	@:noCompletion public inline function recordQuality(requested:String, effective:QualityTier3D, shadows:Bool,
+			shadowSize:Int, localLights:Int, bloom:Bool, timerState:GpuTimerState3D):Void {
+		requestedQuality = requested;
+		effectiveQuality = effective;
+		effectiveShadows = shadows;
+		effectiveShadowSize = shadowSize;
+		effectiveLocalLights = localLights;
+		effectiveBloom = bloom;
+		gpuTimerState = timerState;
+	}
 
 	public function new() {}
 
@@ -115,5 +146,12 @@ class RenderStats3D {
 		culledMeshes = transparentMeshes = 0;
 		textures = gpuSkinnedMeshes = cpuSkinnedMeshes = 0;
 		lastError = error;
+		device = null;
+		requestedQuality = "default";
+		effectiveQuality = HIGH;
+		effectiveShadows = false;
+		effectiveShadowSize = effectiveLocalLights = 0;
+		effectiveBloom = false;
+		gpuTimerState = UNCOMPILED;
 	}
 }

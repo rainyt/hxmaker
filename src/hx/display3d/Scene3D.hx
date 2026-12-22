@@ -6,6 +6,7 @@ import hx.render3d.Raycaster3D;
 import hx.render3d.RenderStats3D;
 import hx.render3d.GpuCachePolicy3D;
 import hx.render3d.BatchMode3D;
+import hx.render3d.SceneQuality3D;
 
 /** 独立于二维布局和 GPU 的三维世界。场景解绑后仍可重新使用。 */
 class Scene3D {
@@ -39,6 +40,17 @@ class Scene3D {
 
 	/** 可选的世界空间粒子和拖尾。未绑定时不创建动态缓冲。 */
 	public var particles:hx.effect3d.ParticleSystem3D;
+
+	/**
+	 * 可选画质上限。默认 null 完全沿用原有行为，只限制调用方已开启的效果，不修改环境、灯光、材质或模型。
+	 * 替换配置会请求重绘；直接修改现有配置字段时手动重绘场景需调用 requestRender。
+	 */
+	public var quality(default, set):SceneQuality3D;
+
+	private function set_quality(value:SceneQuality3D):SceneQuality3D {
+		if (quality != value) requestRender();
+		return quality = value;
+	}
 
 	public var stats(default, null):RenderStats3D = new RenderStats3D();
 	/** 仅影响兼容的不透明蒙皮部件。切换后会请求重绘。 */

@@ -23,6 +23,8 @@ class RenderProfile3D {
 	public var width:Int = 0;
 	public var height:Int = 0;
 	public var shadowSize:Int = 0;
+	/** 实际打包并生效的局部光源数量。 */
+	public var localLights:Int = 0;
 	public var vao:Bool = false;
 	public var shadowTriangles:Int = 0;
 	public var particles:Int = 0;
@@ -100,6 +102,7 @@ class RenderProfile3D {
 		createdResources = releasedResources = reuploads = stateQueries = 0;
 		residencyMs = beforeCollectionBytes = 0;
 		shadowTriangles = programBinds = textureBinds = 0;
+		localLights = 0;
 		gpuMs = gpuFrame = -1;
 		gpuDisjoint = false;
 	}
@@ -120,6 +123,7 @@ class RenderProfile3D {
 		_pendingUpdate = updateMs = renderMs = frameMs = 0;
 		instanceBytes = instanceUploadBytes = indexBytes = indexUploadBytes = vertexBytes = textureBytes = 0;
 		residentVertices = 0;
+		localLights = shadowSize = 0;
 	}
 }
 #end

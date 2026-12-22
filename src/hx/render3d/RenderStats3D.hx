@@ -104,6 +104,9 @@ class RenderStats3D {
 	/** 实际启用的太阳与月亮。 */
 	public var skySun(default, null):Bool = false;
 	public var skyMoon(default, null):Bool = false;
+	/** 实际星空/大气档位：无天空提交为 null，天空提交时为 off、low 或 high。 */
+	public var skyStars(default, null):String;
+	public var skyAtmosphere(default, null):String;
 	/** 天空降级或回退原因。 */
 	public var skyWarning(default, null):String;
 
@@ -111,13 +114,16 @@ class RenderStats3D {
 		device = value;
 	}
 
-	@:noCompletion public inline function recordSky(mode:String, blend:Float, clouds:CloudQuality3D, textureReads:Int, sun:Bool, moon:Bool, warning:String):Void {
+	@:noCompletion public inline function recordSky(mode:String, blend:Float, clouds:CloudQuality3D, textureReads:Int, sun:Bool, moon:Bool,
+			stars:String, atmosphere:String, warning:String):Void {
 		skyMode = mode;
 		skyBlend = blend;
 		skyClouds = clouds;
 		skyTextureReads = textureReads;
 		skySun = sun;
 		skyMoon = moon;
+		skyStars = stars;
+		skyAtmosphere = atmosphere;
 		skyWarning = warning;
 	}
 
@@ -182,6 +188,7 @@ class RenderStats3D {
 		skyClouds = OFF;
 		skyTextureReads = 0;
 		skySun = skyMoon = false;
+		skyStars = skyAtmosphere = null;
 		skyWarning = null;
 	}
 }

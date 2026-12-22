@@ -40,6 +40,29 @@ class Sky3D {
 	public var sunRadius:Float = 2.2;
 	public var sunGlow:Float = 1.0;
 
+	/**
+	 * P2 可控星空，仅在 procedural=true 时生效，默认关闭。
+	 * 星点方位使用 skyRotationY 旋转；强度或密度为 0 时不启用星空着色器。
+	 * starPhase 为周期 0..1 的闪烁相位，starTwinkle 为 0..1 闪烁幅度，均由调用方推进。
+	 */
+	public var stars:Bool = false;
+	public var starIntensity:Float = 1.0;
+	public var starDensity:Float = 0.55;
+	public var starPhase:Float = 0;
+	public var starTwinkle:Float = 0;
+
+	/**
+	 * P2 轻量近似大气散射，仅在 procedural=true 时生效，默认关闭。
+	 * 大气使用与日轮解耦的太阳方向：sunFollowMainLight=true 时取主光反向，否则取 sunDirection；
+	 * 即使 sunVisible=false 仍可产生散射。强度为 0 时不启用大气着色器。
+	 */
+	public var atmosphere:Bool = false;
+	public var atmosphereIntensity:Float = 1.0;
+	/** 0..1，控制地平线雾霾与前向光晕宽度。 */
+	public var atmosphereHaze:Float = 0.35;
+	/** 0..1，控制 Mie 风格前向光晕比例。 */
+	public var atmosphereForward:Float = 0.65;
+
 	/** 月亮独立开关、世界空间方向、颜色、角半径（度）与光晕强度。 */
 	public var moonVisible:Bool = false;
 	public var moonFollowMainLight:Bool = false;

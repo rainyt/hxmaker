@@ -6,6 +6,7 @@
     <haxelib name="spine-haxe" />
     <haxelib name="actuate" />
     <source path="../../../src" />
+    <source path="../shared"/>
     <source path="Source" />
     <assets path="Assets" rename="assets" />
     <window width="960" height="640" background="#0b1424" depth-buffer="true" stencil-buffer="true" />

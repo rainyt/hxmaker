@@ -4,7 +4,6 @@ import hx.display.Box;
 import hx.display.Label;
 import hx.display.Quad;
 import hx.display.TextFormat;
-import hx.display3d.Camera3D;
 import hx.display3d.Mesh3D;
 import hx.display3d.Scene3D;
 import hx.events.MouseEvent;
@@ -22,7 +21,6 @@ class LightingPanel extends Box {
 	private var _rotateSky:Bool = false;
 	private var _particles:ParticleSystem3D;
 	private var _effects:Bool = false;
-	private var _camera:Camera3D;
 	private var _env:Environment3D = new Environment3D();
 	private var _key:PointLight3D = new PointLight3D(0x69baff, 14, 6);
 	private var _rim:PointLight3D = new PointLight3D(0xff8052, 18, 6);
@@ -34,10 +32,9 @@ class LightingPanel extends Box {
 	private var _labels:Array<Label> = [];
 	private var _fills:Array<Quad> = [];
 
-	public function new(scene:Scene3D, camera:Camera3D) {
+	public function new(scene:Scene3D) {
 		super();
 		_scene = scene;
-		_camera = camera;
 		_floor = new Mesh3D(Geometry3D.plane(70, 70), 0x455468);
 		_floor.rotationX = -90;
 		_floor.y = -1.615;
@@ -143,8 +140,6 @@ class LightingPanel extends Box {
 		if (_scene.particles == null && _particles != null) _particles.clear();
 		_floor.visible = active && _on;
 		_scene.environment = _floor.visible ? _env : null;
-		_camera.setPosition(0, _floor.visible ? 1.45 : 0, _floor.visible ? 7.5 : 6.5);
-		_camera.lookAt(new Vector3D(0, 0.08 * (_floor.visible ? 1 : 0), 0));
 		_scene.requestRender();
 	}
 }

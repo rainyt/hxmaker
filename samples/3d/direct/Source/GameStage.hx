@@ -27,6 +27,7 @@ import hx.render3d.RenderStats3D;
 class GameStage extends Stage {
 	private var _scene:Scene3D;
 	private var _camera:Camera3D;
+	private var _orbit:OrbitPreview;
 	private var _front:Mesh3D;
 	private var _back:Mesh3D;
 	private var _bound:Bool = true;
@@ -92,6 +93,7 @@ class GameStage extends Stage {
 		_indicator = label("", 0, 26, 15, 0x55ddc7);
 		addChild(_indicator);
 		createBatchPanel();
+		addChild(label("左键拖拽旋转  ·  滚轮缩放  ·  双击复位", 394, 26, 13, 0xc4d8e9));
 		_hint = label(DEPTH_HINT, 24, 56, 15, 0xacc1df);
 		addChild(_hint);
 
@@ -139,15 +141,17 @@ class GameStage extends Stage {
 			_scene.requestRender();
 		});
 		_scene.addChild(_robots);
-		_lighting = new LightingPanel(_scene, _camera);
+		_lighting = new LightingPanel(_scene);
 		_lighting.x = 24;
 		_lighting.y = 54;
 		addChild(_lighting);
 		#if (js && html5 && !wechat)
 		if (query.get("skin") == "cpu") _robots.toggleSkin();
 		#end
+		_orbit = new OrbitPreview(this, _scene, _camera);
+		_orbit.allow = function(x:Float, y:Float):Bool return _bound && y >= 96 && y < _controls.y - 10;
+		_orbit.onClick = pickMesh;
 		showMode();
-		addEventListener(MouseEvent.MOUSE_DOWN, pickMesh);
 		addEventListener(Event.RESIZE, placeOverlay);
 		placeOverlay(null);
 	}
@@ -238,7 +242,12 @@ class GameStage extends Stage {
 		_indicator.visible = _mode == 2;
 		_batchPanel.visible = _mode == 2;
 		_front.visible = _back.visible = _overlay.visible = _mode == 0;
+		// 切换场景时重新取景，光照和材质开关保留用户视角。
+		var floor:Bool = _scene.environment != null;
+		_camera.fieldOfView = 45;
 		_camera.orthographicHeight = 0;
+		_camera.setPosition(0, floor ? 1.45 : 0, floor ? 7.5 : 6.5);
+		_orbit.home(0, floor ? 0.08 : 0, 0, _mode == 2 ? -10 : -88);
 		_captions[1].data = _mode == 2 ? "切换动作" : "交换提交顺序";
 		_captions[2].data = _mode == 2 ? "切换蒙皮" : "解绑或恢复";
 		_captions[4].data = _mode == 2 ? "切换挂件" : "切换标题描边";
@@ -255,14 +264,14 @@ class GameStage extends Stage {
 			_status.data = _robots.toggleTurn();
 			return;
 		}
-		_camera.orthographicHeight = _camera.orthographicHeight == 0 ? 5.4 : 0;
+		_orbit.setProjection(_camera.orthographicHeight == 0 ? 5.4 : 0);
 		_status.data = _camera.orthographicHeight == 0 ? "透视投影" : "正交投影";
 		_scene.requestRender();
 	}
 
-	private function pickMesh(event:MouseEvent):Void {
-		if (!_bound || _mode == 0 || event.stageY < 96 || event.stageY >= _controls.y) return;
-		var hit:hx.render3d.PickResult3D = _scene.pick(_camera, event.stageX, event.stageY, stageWidth, stageHeight);
+	private function pickMesh(x:Float, y:Float):Void {
+		if (_mode == 0) return;
+		var hit:hx.render3d.PickResult3D = _scene.pick(_camera, x, y, stageWidth, stageHeight);
 		if (_mode == 2) _status.data = hit == null ? "未命中角色。" : '当前姿态命中  ${hit.mesh.name}    三角形  ${hit.triangle}';
 		else _status.data = _gallery.select(hit);
 		_scene.requestRender();
@@ -364,7 +373,7 @@ class GameStage extends Stage {
 	}
 
 	override public function dispose():Void {
-		removeEventListener(MouseEvent.MOUSE_DOWN, pickMesh);
+		if (_orbit != null) _orbit.dispose();
 		removeEventListener(Event.RESIZE, placeOverlay);
 		if (_bound) Hxmaker.setScene3D(null);
 		if (_robots != null) _robots.dispose();

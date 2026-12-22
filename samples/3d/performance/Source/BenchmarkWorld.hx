@@ -30,6 +30,7 @@ class BenchmarkWorld {
 	public var recycling:Bool = false;
 	public var emptyPhase(default, null):Bool = false;
 	private var _camera:Camera3D = new Camera3D();
+	public var orbit(default, null):OrbitPreview;
 	private var _asset:ModelAsset;
 	private var _repeated:RepeatedGeometry;
 	private var _actors:Array<Model3D> = [];
@@ -44,6 +45,7 @@ class BenchmarkWorld {
 	public function new(stage:Stage, asset:ModelAsset) {
 		_stage = stage;
 		_asset = asset;
+		orbit = new OrbitPreview(stage, scene, _camera);
 		scene.onUpdate = update;
 		Hxmaker.setScene3D(scene, _camera);
 	}
@@ -95,6 +97,7 @@ class BenchmarkWorld {
 		var rows:Int = Std.int(Math.ceil(value.count / cols));
 		var span:Float = actors ? Math.max(cols * 2.68, 6.4) : culling ? 13 : Math.max(6, cols * 1.24);
 		var height:Float = actors ? Math.max(span / 1.7778, 4.1 + (rows - 1) * 3.27) : span / 1.7778 + 1.4;
+		_camera.fieldOfView = 60;
 		_camera.orthographicHeight = height;
 		_camera.far = 2000;
 		var tilt:Float = actors ? 0.85 : 1.3;
@@ -121,7 +124,7 @@ class BenchmarkWorld {
 			scene.environment = env;
 		}
 		if (value.kind == "zones") {
-			route = new RegionRoute(scene, _camera, value);
+			route = new RegionRoute(scene, _camera, value, orbit);
 			addOverlay();
 		} else if (actors) {
 			if (value.kind != "cycle") {
@@ -143,6 +146,10 @@ class BenchmarkWorld {
 			fillParticles(true);
 		} else if (value.kind != "empty") {
 			_repeated = new RepeatedGeometry(scene, value, cols, rows);
+		}
+		if (route == null) {
+			var floor:Bool = (actors && value.kind != "cycle") || value.kind == "crops";
+			orbit.home(0, aim, 0, floor ? 1 : -88);
 		}
 		scene.requestRender();
 	}
@@ -226,7 +233,7 @@ class BenchmarkWorld {
 		}
 		if (_cursor != null) _cursor.x = 32 + (_elapsed * 175) % 892;
 		if (config.kind == "crops") _repeated.changeOne();
-		if (config.kind == "culling") _camera.x = Math.sin(_elapsed * 0.46) * 5;
+		if (config.kind == "culling") orbit.followX(Math.sin(_elapsed * 0.46) * 5);
 		if (scene.particles != null) {
 			scene.particles.update(dt);
 			fillParticles(false);
@@ -241,6 +248,7 @@ class BenchmarkWorld {
 	}
 
 	public function dispose():Void {
+		orbit.dispose();
 		Hxmaker.setScene3D(null);
 		clear();
 		scene.dispose();

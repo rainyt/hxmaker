@@ -58,6 +58,9 @@ class GameStage extends Stage {
 			canvas.addEventListener("webglcontextrestored", restoredContext);
 		}
 		Panel.text("api", _api);
+		Panel.el("resetView").onclick = function(_) {
+			if (_phase == "idle" && !_lost && _world != null) _world.orbit.reset();
+		};
 		Panel.el("rebind").onclick = function(_) {
 			if (_phase != "idle" || _world == null || _lost) return;
 			_world.rebind();
@@ -211,6 +214,10 @@ class GameStage extends Stage {
 
 	private function lock(active:Bool):Void {
 		Panel.el("live").innerHTML = active ? "<i></i>采样任务" : "<i></i>实时预览";
+		var manual:Bool = !active && !_lost && _world != null;
+		if (_world != null) _world.orbit.enabled = manual;
+		Panel.input("resetView").disabled = !manual;
+		Panel.text("cameraHint", active ? "采样中 · 镜头已锁定" : "拖拽旋转 · 滚轮缩放");
 		Panel.input("rebind").disabled = active || _lost;
 		Panel.input("restore").disabled = active || _lost || _gl == null;
 		Panel.input("options").disabled = active || _lost;

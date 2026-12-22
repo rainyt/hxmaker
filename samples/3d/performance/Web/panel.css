@@ -83,3 +83,8 @@ footer{padding:16px 0}
 #idleBytes{color:#8bafff}
 @media(max-width:960px){.cacheMetrics{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:610px){.cacheMetrics{grid-template-columns:1fr 1fr}}
+
+#cameraHint{font-size:12px;color:var(--muted)}
+#resetView{white-space:nowrap}
+@media(max-width:1160px){#cameraHint{display:none}}
+@media(max-width:520px){.viewbar{flex-wrap:wrap}.viewbar strong{font-size:12px}}

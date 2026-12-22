@@ -18,18 +18,18 @@ class RegionRoute {
 	public var phase(default, null):Int = 0;
 	public var progress:Float = 0;
 	private var _parent:Node3D;
-	private var _camera:Camera3D;
+	private var _orbit:OrbitPreview;
 	private var _regions:Array<Node3D> = [];
 	private var _mode:String;
 	private var _positions:Array<Float> = [-16,-16,0,0,16,16,0,0,-16,-16];
 
-	public function new(scene:Scene3D, camera:Camera3D, config:CaseConfig) {
+	public function new(scene:Scene3D, camera:Camera3D, config:CaseConfig, orbit:OrbitPreview) {
 		_parent = scene.root;
-		_camera = camera;
+		_orbit = orbit;
 		_mode = config.regionMode;
 		camera.orthographicHeight = 9;
 		camera.setPosition(-16, 0, 10);
-		camera.rotationX = camera.rotationY = camera.rotationZ = 0;
+		orbit.home(-16, 0, 0);
 		if (config.budget >= 0) scene.gpuCache = new GpuCachePolicy3D(config.budget * 1048576.0, config.hold);
 		var quad:Geometry3D = Geometry3D.plane(15.6, 8.6);
 		var block:Geometry3D = Geometry3D.box();
@@ -86,9 +86,10 @@ class RegionRoute {
 		var t:Float = Math.min(9.99999, Math.max(0, progress * 10));
 		phase = Std.int(t);
 		var start:Float = _positions[phase];
-		_camera.x = phase >= 9 ? start : start + (_positions[phase + 1] - start) * (t - phase);
+		var center:Float = phase >= 9 ? start : start + (_positions[phase + 1] - start) * (t - phase);
+		_orbit.followX(center);
 		for (region in _regions) {
-			var near:Bool = Math.abs(_camera.x - region.x) < 16;
+			var near:Bool = Math.abs(center - region.x) < 16;
 			var attach:Bool = phase < 9 && (_mode != "detach" || near);
 			region.visible = _mode != "hide" || near;
 			if (attach && region.parent == null) _parent.addChild(region);

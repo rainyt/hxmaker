@@ -7,6 +7,7 @@
     <haxelib name="spine-haxe"/>
     <haxelib name="actuate"/>
     <source path="../../../src"/>
+    <source path="../shared"/>
     <source path="Source"/>
     <assets path="../direct/Assets/robot.glb" rename="assets/robot.glb"/>
     <template path="Web/index.html" rename="index.html" if="html5"/>

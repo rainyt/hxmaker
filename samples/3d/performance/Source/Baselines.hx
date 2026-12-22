@@ -131,7 +131,7 @@ class Baselines {
 				if (Reflect.hasField(r.runtime, "skyVolume") && r.runtime.skyVolume != null) {
 					detail += " · 实际体积云 " + r.runtime.skyVolume;
 					if (Reflect.hasField(r.runtime, "skyVolumeSteps") && r.runtime.skyVolumeSteps != null)
-						detail += " " + r.runtime.skyVolumeSteps + " 步/" + Std.string(r.runtime.skyVolumeReads) + " 读";
+						detail += " " + r.runtime.skyVolumeSteps + " 步，最多 " + Std.string(r.runtime.skyVolumeReads) + " 次采样";
 					if (Reflect.hasField(r.runtime, "skyCloudShadow") && r.runtime.skyCloudShadow == true)
 						detail += " · 云影开/" + Std.string(r.runtime.skyCloudShadowReads) + " 读";
 					else detail += " · 云影关";

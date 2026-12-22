@@ -6,7 +6,7 @@ package hx.light;
  * 这里只保存图形参数；时间、风偏移推进由调用方更新。
  */
 class VolumeClouds3D {
-	/** 体积云请求档位：off、low（4 步）或 high（8 步），实际仍受 5.6 画质档位限制。 */
+	/** 体积云请求档位。low 和 high 分别最多读取 4 和 8 次纹理，含一次细节采样。实际档位受场景画质限制。 */
 	public var quality:CloudQuality3D = HIGH;
 	/** 云底世界高度与厚度（世界单位）。 */
 	public var baseHeight:Float = 16;

@@ -284,6 +284,11 @@ class SampleSky {
 				sky.groundColor = PROCEDURAL_GROUND;
 			}
 		}
+		if (useVolume || alignSun) {
+			// 对照组共用较弱的太阳光晕，避免高光盖住云缘。只调整示例，不改变引擎的天空参数。
+			sky.sunGlow *= 0.32;
+			sky.atmosphereForward *= 0.06;
+		}
 		if ((useVolume || alignSun) && !sky.sunFollowMainLight && sky.sunDirection != null) {
 			// P3 预设/volume 对照场景让主方向光与天空太阳方向一致，云影投影与可见日轮保持同向。
 			var d:Vector3D = sky.sunDirection;

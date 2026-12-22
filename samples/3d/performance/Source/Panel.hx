@@ -54,7 +54,7 @@ class Panel {
 		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO","驻留顶点","硬件 / 回退实例",
 			"索引检测 / 跳过物件","索引重建 / 更新叶块","降档物件 / 减少三角形","姿态计算 / 复用 / 跳过"]);
 		rows("buffers", ["顶点缓冲 / 纹理数量","顶点缓冲 MiB","纹理含多级贴图 MiB","效果目标 MiB","顶点上传 KiB/帧","纹理上传 KiB/帧","索引 / 实例 KiB","两类上传 B/帧"]);
-		rows("qualityPanel", ["请求 / 实际档位","实际阴影 / 局部光","泛光 / 实例路径","GPU 计时状态","设备推荐档","纹理槽 / 顶点 uniform","纹理上限 / 阴影上限","VAO / 实例化 / 32 位索引","能力探测","天空模式 / 混合 / 云档","天空采样估算 / 日月 / 降级","实际星空 / 大气档","体积云档 / 步数 / 云影"]);
+		rows("qualityPanel", ["请求 / 实际档位","实际阴影 / 局部光","泛光 / 实例路径","GPU 计时状态","设备推荐档","纹理槽 / 顶点 uniform","纹理上限 / 阴影上限","VAO / 实例化 / 32 位索引","能力探测","天空模式 / 混合 / 云档","背景采样 / 日月 / 降级","实际星空 / 大气档","体积云请求 / 实际","积分步数 / 采样上限","云影请求 / 实际"]);
 		scaleView();
 		Browser.window.addEventListener("resize", onResize);
 	}
@@ -211,10 +211,14 @@ class Panel {
 		if (s.skyMode == null || _case == null) text("qualityPanel11", "—");
 		else text("qualityPanel11", "星 " + (Cases.stars(_case) ? "开" : "关") + "→" + featureName(s.skyStars)
 			+ " / 大气 " + (Cases.atmosphere(_case) ? "开" : "关") + "→" + featureName(s.skyAtmosphere));
-		if (s.skyMode == null || _case == null) text("qualityPanel12", "—");
-		else text("qualityPanel12", "体积 " + featureName(Cases.volume(_case)) + "→" + featureName(s.skyVolume)
-			+ " · " + s.skyVolumeSteps + " 步 · 读 " + s.skyVolumeReads + " / 云影 "
-			+ (Cases.cloudShadow(_case) ? "开" : "关") + "→" + (s.skyCloudShadow ? "开 · 读 " + s.skyCloudShadowReads : "关"));
+		if (s.skyMode == null || _case == null) {
+			for (i in 12...15) text("qualityPanel" + i, "—");
+		} else {
+			text("qualityPanel12", featureName(Cases.volume(_case)) + " → " + featureName(s.skyVolume));
+			text("qualityPanel13", s.skyVolumeSteps + " 步 / " + s.skyVolumeReads + " 次");
+			text("qualityPanel14", (Cases.cloudShadow(_case) ? "开" : "关") + " → "
+				+ (s.skyCloudShadow ? "开 · " + s.skyCloudShadowReads + " 次采样" : "关"));
+		}
 		text("routeStage", _route + (_budget < 0 ? " · 原有策略" : " · 预算 " + _budget + " MiB"));
 		text("activeBytes", mib(s.activeBytes) + " MiB");
 		text("idleBytes", mib(s.idleBytes) + " MiB");

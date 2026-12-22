@@ -81,7 +81,15 @@ class GameStage extends Stage {
 			_world.route.progress = Std.parseInt(Panel.select("station").value) / 10;
 		};
 		Panel.select("kind").onchange = function(_) choose(Cases.preset(Panel.select("kind").value));
-		for (id in ["regionMode","budget","hold","count","drawMode","indexed","chunk","batch","skin","animation","lighting","shadow","bloom","gpuTimer"])
+		Panel.select("yaw").onchange = function(_) {
+			if (_phase != "idle" || _world == null || _config.sky != "cube") return;
+			_config.yaw = Std.parseInt(Panel.select("yaw").value);
+			_world.scene.environment.skyRotationY = _config.yaw;
+			_world.scene.requestRender();
+			resetWindow();
+			idleHint();
+		};
+		for (id in ["sky","projection","spatial","lod","pose","regionMode","budget","hold","count","drawMode","indexed","chunk","batch","skin","animation","lighting","shadow","bloom","gpuTimer"])
 			Panel.el(id).onchange = function(_) change();
 		Panel.el("scope").onchange = Panel.el("duration").onchange = function(_) idleHint();
 		Panel.el("reset").onclick = function(_) {
@@ -126,6 +134,19 @@ class GameStage extends Stage {
 			var hold:Null<Int> = Std.parseInt(query.get("hold") ?? "");
 			if (hold != null && [0,30,120,600,1800].indexOf(hold) >= 0) c.hold = hold;
 		}
+		var sky:String = query.get("sky");
+		if (["off","gradient","cube"].indexOf(sky) >= 0 && (Cases.repeated(c.kind) || c.lighting)) {
+			c.sky = sky;
+			if (sky != "off") c.lighting = true;
+		}
+		var yaw:Null<Int> = Std.parseInt(query.get("yaw") ?? "");
+		if (yaw != null && [0,45,90,180,270].indexOf(yaw) >= 0) c.yaw = yaw;
+		var pose:String = query.get("pose");
+		if (Cases.actor(c.kind) && ["full","lod","sync","shared"].indexOf(pose) >= 0) c.pose = pose;
+		c.spatial = Cases.repeated(c.kind) && query.get("spatial") == "on";
+		c.lod = c.kind == "spheres" && c.draw != "static" && query.get("lod") == "on";
+		if (Cases.actor(c.kind) || Cases.repeated(c.kind)) c.perspective = query.get("projection") == "perspective";
+		if (query.get("scope") == "spatial") Panel.select("scope").value = "spatial";
 		c.indexed = query.get("indexed") != "off";
 		choose(c);
 		lock(false);
@@ -135,7 +156,20 @@ class GameStage extends Stage {
 	private function choose(c:CaseConfig, displayOnly:Bool = false):Void {
 		var zones:Bool = c.kind == "zones";
 		Panel.el("regionSettings").hidden = !zones;
-		Panel.el("geometrySettings").hidden = Panel.el("modelSettings").hidden = zones;
+		var repeated:Bool = Cases.repeated(c.kind);
+		var actor:Bool = Cases.actor(c.kind);
+		Panel.el("geometrySettings").hidden = !repeated && !actor && c.kind != "sky";
+		Panel.el("modelSettings").hidden = Panel.el("poseSettings").hidden = !actor;
+		Panel.el("viewSettings").hidden = !actor && !repeated;
+		Panel.el("spatialSetting").hidden = !repeated;
+		Panel.el("lodSetting").hidden = c.kind != "spheres";
+		Panel.el("skySettings").hidden = !c.lighting;
+		Panel.select("sky").value = c.lighting ? c.sky : "gradient";
+		Panel.select("yaw").value = Std.string(c.yaw);
+		Panel.select("projection").value = c.perspective ? "perspective" : "ortho";
+		Panel.select("pose").value = c.pose;
+		Panel.input("spatial").checked = c.spatial;
+		Panel.input("lod").checked = c.lod;
 		Panel.select("station").value = "0";
 		Panel.select("regionMode").value = c.regionMode;
 		Panel.select("budget").value = Std.string(c.budget);
@@ -178,7 +212,20 @@ class GameStage extends Stage {
 		Panel.select("shadow").disabled = Panel.input("bloom").disabled = !lit;
 		Panel.input("animation").disabled = !actor && kind != "particles" && kind != "culling" && !(kind == "crops" && draw == "instance");
 		if (Panel.input("animation").disabled) Panel.input("animation").checked = false;
+		var sky:String = lit ? Panel.select("sky").value : "off";
+		Panel.el("skySettings").hidden = !lit;
+		Panel.select("yaw").disabled = sky != "cube";
+		// 正交相机的背景射线彼此平行，观察六面天空需要透视相机。
+		if (sky == "cube") Panel.select("projection").value = "perspective";
+		Panel.select("projection").disabled = sky == "cube";
+		Panel.input("lod").disabled = draw == "static";
+		if (draw == "static") Panel.input("lod").checked = false;
+		Panel.select("pose").disabled = !Panel.input("animation").checked;
 		_config = {
+			spatial:repeated && Panel.input("spatial").checked, lod:kind == "spheres" && draw != "static" && Panel.input("lod").checked,
+			pose:actor && Panel.input("animation").checked ? Panel.select("pose").value : "full",
+			sky:sky, yaw:sky == "cube" ? Std.parseInt(Panel.select("yaw").value) : 0,
+			perspective:Panel.select("projection").value == "perspective",
 			regionMode:Panel.select("regionMode").value, budget:Std.parseInt(Panel.select("budget").value),
 			hold:Std.parseInt(Panel.select("hold").value),
 			draw:draw, chunk:draw == "plain" ? 0 : Std.parseInt(Panel.select("chunk").value), indexed:Panel.select("indexed").value == "yes",
@@ -199,9 +246,12 @@ class GameStage extends Stage {
 		var cycle:Bool = !all && _config.kind == "cycle";
 		Panel.select("duration").disabled = cycle;
 		Panel.text("status", cycle ? "手动启动后创建和释放角色 100 轮。" :
+			Panel.select("scope").value == "spatial" ? "11 项固定对照，分别比较空间索引、几何 LOD、姿态与天空。" :
+			_config.kind == "sky" && !all ? "拖拽环视天空，选择 0 个材质球可单独观察背景。" :
 			Panel.select("scope").value == "regions" ? "9 项固定对照，覆盖三种处理方式和三档预算。" :
 			_config.kind == "zones" && !all ? "采样时依次经过 A、B、C，再返回并卸载。" :
 			Panel.select("scope").value == "geometry" ? "20 项索引和提交方式对照，每项预热 2 秒。" :
+			(_config.kind == "culling" || _config.kind == "spheres") && !all ? "单击物件查看拾取结果，滚轮缩放可观察细节变化。" :
 			_config.kind == "crops" && _config.draw == "instance" && !all ? "动态更新开启后，每帧只修改一株作物的颜色。" : all ?
 			"11 项固定负载，每项先预热 2 秒。" : "预热 2 秒，完成后自动保存本机基线。");
 	}
@@ -233,6 +283,7 @@ class GameStage extends Stage {
 		_seconds = Std.parseInt(Panel.select("duration").value);
 		_plan = switch (Panel.select("scope").value) {
 			case "suite": Cases.suite(_config.gpuTimer);
+			case "spatial": Cases.spatialSuite(_config.gpuTimer);
 			case "regions": Cases.regionSuite(_config.gpuTimer);
 			case "geometry": Cases.geometrySuite(_config.gpuTimer);
 			default: [_config];
@@ -315,6 +366,8 @@ class GameStage extends Stage {
 		var signature:String = Json.stringify([c.kind,c.count,c.batch,c.skin,c.animation,c.shadow,c.lighting,c.bloom,c.gpuTimer,
 			_width,_height,_api,_rendererName,runtime.devicePixelRatio,runtime.browser,p.vao,runtime.depthBits,p.gpuSupported,
 			runtime.duration,_history.build.debug,actualSkin,_recorder.sawMulti,c.draw,c.chunk,c.indexed,_recorder.sawHardware,_recorder.sawFallback,_recorder.sawIndex]);
+		if (c.spatial || c.lod || c.pose != "full" || c.perspective || c.sky != (c.lighting ? "gradient" : "off"))
+			signature += Json.stringify([c.spatial,c.lod,c.pose,c.perspective,c.sky,c.yaw]);
 		if (c.kind == "zones") signature += Json.stringify([c.regionMode,c.budget,c.hold]);
 		var result:Dynamic = _recorder.finish(_world, runtime, signature);
 		_history.save(result);

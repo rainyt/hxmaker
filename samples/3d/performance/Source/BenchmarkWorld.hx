@@ -1,6 +1,8 @@
 package;
 
 import hx.assets.ModelAsset;
+import hx.animation3d.AnimationLod3D;
+import hx.material3d.CubeTexture3D;
 import hx.core.Hxmaker;
 import hx.display.Box;
 import hx.display.Label;
@@ -19,6 +21,7 @@ import hx.light.Environment3D;
 import hx.light.PointLight3D;
 import hx.material3d.Material3D;
 import hx.render3d.RenderProfile3D;
+import hx.render3d.PickResult3D;
 
 /** 只在切换负载时构建场景。固定模型、布局和初始动作相位，不使用随机数。 */
 class BenchmarkWorld {
@@ -29,6 +32,8 @@ class BenchmarkWorld {
 	public var route(default, null):RegionRoute;
 	public var recycling:Bool = false;
 	public var emptyPhase(default, null):Bool = false;
+	private var _cube:CubeTexture3D;
+	private var _poseLod:AnimationLod3D;
 	private var _camera:Camera3D = new Camera3D();
 	public var orbit(default, null):OrbitPreview;
 	private var _asset:ModelAsset;
@@ -46,8 +51,24 @@ class BenchmarkWorld {
 		_stage = stage;
 		_asset = asset;
 		orbit = new OrbitPreview(stage, scene, _camera);
+		orbit.onClick = pick;
 		scene.onUpdate = update;
 		Hxmaker.setScene3D(scene, _camera);
+	}
+
+	/** 仅在手动点击时查询，避免影响连续帧采样。 */
+	private function pick(x:Float, y:Float):Void {
+		if (config == null || !Cases.repeated(config.kind)) return;
+		var start:Float = RenderProfile3D.now();
+		var hit:PickResult3D = scene.pick(_camera, x, y, _stage.stageWidth, _stage.stageHeight);
+		var elapsed:Float = RenderProfile3D.now() - start;
+		var result:String = "无命中";
+		if (hit != null) {
+			result = '三角形 ${hit.triangle} · LOD ${hit.mesh.lodLevel}';
+			if (hit.instanceIndex >= 0) result += ' · 实例 ${hit.instanceIndex}';
+			if (hit.partIndex >= 0) result += ' · 部件 ${hit.partIndex}';
+		}
+		Panel.text("status", result + " · 拾取 " + Panel.fmt(elapsed, 3) + " ms");
 	}
 
 	private function releaseActors():Void {
@@ -56,6 +77,8 @@ class BenchmarkWorld {
 	}
 
 	private function clear():Void {
+		scene.root.spatialIndexEnabled = false;
+		_poseLod = null;
 		releaseActors();
 		scene.root.removeChildren();
 		if (_overlay != null) {
@@ -85,24 +108,28 @@ class BenchmarkWorld {
 		_particleIndex = _cycleFrame = cycles = 0;
 		recycling = emptyPhase = false;
 		scene.useIndices = value.indexed;
+		scene.root.spatialIndexEnabled = value.spatial;
 		scene.stats.profile.gpuEnabled = value.gpuTimer;
 		scene.batchMode = switch (value.batch) {
 			case "off": OFF;
 			case "material": MATERIAL;
 			default: MULTI_TEXTURE;
 		};
-		var actors:Bool = value.kind == "actors" || value.kind == "mixed" || value.kind == "cycle";
+		var actors:Bool = Cases.actor(value.kind);
 		var culling:Bool = value.kind == "culling";
-		var cols:Int = Std.int(Math.min(value.count, Math.ceil(Math.sqrt(value.count * (actors ? 2.25 : 1.78)))));
+		var cols:Int = value.kind == "sky" ? 3 : Std.int(Math.min(value.count, Math.ceil(Math.sqrt(value.count * (actors ? 2.25 : 1.78)))));
 		var rows:Int = Std.int(Math.ceil(value.count / cols));
 		var span:Float = actors ? Math.max(cols * 2.68, 6.4) : culling ? 13 : Math.max(6, cols * 1.24);
 		var height:Float = actors ? Math.max(span / 1.7778, 4.1 + (rows - 1) * 3.27) : span / 1.7778 + 1.4;
-		_camera.fieldOfView = 60;
-		_camera.orthographicHeight = height;
+		if (value.pose == "lod") _poseLod = new AnimationLod3D(height * 1.55, height * 1.95);
+		_camera.fieldOfView = value.perspective && value.kind != "sky" ? 46 : 60;
+		_camera.orthographicHeight = value.perspective ? 0 : height;
 		_camera.far = 2000;
 		var tilt:Float = actors ? 0.85 : 1.3;
 		var aim:Float = actors ? 1.45 : 0;
-		_camera.setPosition(0, aim + tilt * height, height * 1.5);
+		if (value.kind == "sky") _camera.setPosition(0, 0, 5);
+		else if (value.perspective) _camera.setPosition(0, aim + (actors ? 0.21 : 0.36) * height, height * 1.65);
+		else _camera.setPosition(0, aim + tilt * height, height * 1.5);
 		_camera.lookAt(new Vector3D(0, aim, 0));
 		scene.addChild(_camera);
 		if (value.lighting && value.kind != "particles" && value.kind != "empty") {
@@ -114,7 +141,12 @@ class BenchmarkWorld {
 			env.sun.shadowBias = 0.0015;
 			env.sun.intensity = 3.8;
 			env.ambientIntensity = 0.62;
-			env.skyEnabled = true;
+			env.skyEnabled = value.sky != "off";
+			if (value.sky == "cube") {
+				if (_cube == null) _cube = SampleSky.create();
+				env.skyCube = _cube;
+				env.skyRotationY = value.yaw;
+			}
 			env.skyColor = 0x132236;
 			env.horizonColor = 0x334963;
 			env.bloomStrength = value.bloom ? 0.75 : 0;
@@ -123,7 +155,17 @@ class BenchmarkWorld {
 			env.addLight(fill);
 			scene.environment = env;
 		}
-		if (value.kind == "zones") {
+		if (value.kind == "sky") {
+			// 留出地平线，使用同一组前景比较三种背景的开销。
+			var geometry:Geometry3D = Geometry3D.sphere(0.72, 36, 24);
+			for (i in 0...value.count) {
+				var sphere:Mesh3D = new Mesh3D(geometry, _colors[i]);
+				sphere.setPosition((i - (value.count - 1) * 0.5) * 1.8, -1.2, 0);
+				sphere.material.metallic = i * 0.38;
+				sphere.material.roughness = 0.2 + i * 0.22;
+				scene.addChild(sphere);
+			}
+		} else if (value.kind == "zones") {
 			route = new RegionRoute(scene, _camera, value, orbit);
 			addOverlay();
 		} else if (actors) {
@@ -165,7 +207,9 @@ class BenchmarkWorld {
 			model.rotationY = 13;
 			model.gpuSkinning = config.skin == "gpu";
 			model.animation.play(i % 3 == 0 ? "Idle" : "Walk");
-			model.animation.seek(model.animation.duration * ((i * 37) % 97) / 97);
+			if (config.pose == "shared" && i >= 2) model.poseSource = _actors[i % 3 == 0 ? 0 : 1];
+			if (config.pose != "sync" && config.pose != "shared")
+				model.animation.seek(model.animation.duration * ((i * 37) % 97) / 97);
 			_actors.push(model);
 			scene.addChild(model);
 		}
@@ -228,7 +272,18 @@ class BenchmarkWorld {
 		if (!config.animation) return;
 		if (_actors.length > 0) {
 			var start:Float = RenderProfile3D.now();
-			for (actor in _actors) actor.update(dt);
+			var updates:Int = 0, reuses:Int = 0, skipped:Int = 0;
+			if (_poseLod != null) _poseLod.beginFrame(_camera);
+			for (actor in _actors) {
+				var before:Int = actor.poseVersion;
+				if (_poseLod != null) _poseLod.update(actor, dt);
+				else actor.update(dt);
+				if (before != actor.poseVersion) {
+					if (actor.reusedPose) reuses++;
+					else updates++;
+				} else if (actor.animation.skippedPose) skipped++;
+			}
+			scene.stats.profile.addPoses(updates, reuses, skipped);
 			animationMs += RenderProfile3D.now() - start;
 		}
 		if (_cursor != null) _cursor.x = 32 + (_elapsed * 175) % 892;

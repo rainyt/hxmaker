@@ -48,7 +48,8 @@ class Panel {
 		_ms.push("　资源回收与计量");
 		rows("timings", _ms);
 		rows("draw", ["主场景 / 阴影","天空 / 粒子 / 泛光","合批节省 / 多纹理批次","网格程序 / 纹理绑定","二维绘制估计","阴影图","索引 / 实例绘制","静态批次"]);
-		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO","驻留顶点","硬件 / 回退实例"]);
+		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO","驻留顶点","硬件 / 回退实例",
+			"索引检测 / 跳过物件","索引重建 / 更新叶块","降档物件 / 减少三角形","姿态计算 / 复用 / 跳过"]);
 		rows("buffers", ["顶点缓冲 / 纹理数量","顶点缓冲 MiB","纹理含多级贴图 MiB","效果目标 MiB","顶点上传 KiB/帧","纹理上传 KiB/帧","索引 / 实例 KiB","两类上传 B/帧"]);
 		scaleView();
 		Browser.window.addEventListener("resize", onResize);
@@ -167,6 +168,10 @@ class Panel {
 		text("nodes5", s.depthBits + " / " + (p.vao ? "启用" : "回退"));
 		text("nodes6", Std.string(p.residentVertices));
 		text("nodes7", s.hardwareInstances + " / " + s.fallbackInstances);
+		text("nodes8", p.spatialTests + " / " + p.spatialSkipped);
+		text("nodes9", p.spatialBuilds + " / " + p.spatialRefits);
+		text("nodes10", s.lodMeshes + " / " + s.lodSavedTriangles);
+		text("nodes11", p.poseUpdates + " / " + p.poseReuses + " / " + p.poseSkipped);
 		text("buffers0", s.vertexBuffers + " / " + s.textures);
 		text("buffers1", mib(p.vertexBytes));
 		text("buffers2", mib(p.textureBytes));

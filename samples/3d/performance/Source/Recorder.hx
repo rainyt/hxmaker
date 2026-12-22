@@ -53,7 +53,8 @@ class Recorder {
 		"gpuSkinnedMeshes","cpuSkinnedMeshes","multiTextureBatches","shadowCached","vertexBuffers","textures","uiDrawCalls",
 		"residentVertices","indexBytes","indexUploadBytes","instanceBytes","instanceUploadBytes","indexedDrawCalls","instancedDrawCalls",
 		"hardwareInstances","fallbackInstances","staticBatches",
-		"stateQueries","residencyMs","usedResources","idleResources","activeBytes","idleBytes","overBudgetBytes"
+		"stateQueries","residencyMs","usedResources","idleResources","activeBytes","idleBytes","overBudgetBytes",
+		"spatialTests","spatialSkipped","spatialBuilds","spatialRefits","lodMeshes","lodSavedTriangles","poseUpdates","poseReuses","poseSkipped"
 	];
 
 	public function new() {
@@ -146,6 +147,15 @@ class Recorder {
 		_totals[i++] += s.activeBytes;
 		_totals[i++] += s.idleBytes;
 		_totals[i++] += s.overBudgetBytes;
+		_totals[i++] += p.spatialTests;
+		_totals[i++] += p.spatialSkipped;
+		_totals[i++] += p.spatialBuilds;
+		_totals[i++] += p.spatialRefits;
+		_totals[i++] += s.lodMeshes;
+		_totals[i++] += s.lodSavedTriangles;
+		_totals[i++] += p.poseUpdates;
+		_totals[i++] += p.poseReuses;
+		_totals[i++] += p.poseSkipped;
 		_created += p.createdResources;
 		_released += p.releasedResources;
 		_reuploads += p.reuploads;

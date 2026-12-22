@@ -6,12 +6,14 @@ import hx.display3d.Scene3D;
 import hx.display3d.StaticBatch3D;
 import hx.geom.Matrix3D;
 import hx.geometry3d.Geometry3D;
+import hx.geometry3d.GeometryLod3D;
 import hx.material3d.Material3D;
 
 /** 使用同一份布局描述生成独立网格、硬件实例或分块烘焙三种负载。 */
 class RepeatedGeometry {
 	private var _scene:Scene3D;
 	private var _geometry:Geometry3D;
+	private var _lod:GeometryLod3D;
 	private var _materials:Array<Material3D> = [];
 	private var _white:Material3D = new Material3D();
 	private var _matrix:Matrix3D = new Matrix3D();
@@ -33,6 +35,8 @@ class RepeatedGeometry {
 		_spheres = config.kind == "spheres";
 		_tint = _crops || !config.lighting;
 		_geometry = _crops ? crop() : _spheres ? Geometry3D.sphere(0.52, 24, 16) : Geometry3D.box();
+		if (config.lod) _lod = new GeometryLod3D(_geometry)
+			.add(64, Geometry3D.sphere(0.52, 12, 8)).add(30, Geometry3D.sphere(0.52, 8, 4));
 		var colors:Array<Int> = _crops ? [0x83ad38,0xa1c043,0xbace45,0xe0bb43,0xefad37,0xf1ca4c] :
 			[0x58c8b0,0x3779be,0xfda65c,0x8da6db,0x40a6c1,0xe9d9a6];
 		for (i in 0...(_tint ? 6 : 36)) {
@@ -79,6 +83,7 @@ class RepeatedGeometry {
 			for (i in 0...sizes.length) {
 				if (sizes[i] == 0) continue;
 				var group:InstancedMesh3D = new InstancedMesh3D(_geometry, _tint ? _white : _materials[i], sizes[i]);
+				if (_lod != null) group.lod = _lod;
 				_scene.addChild(group);
 				groups[i] = group;
 				_groups.push(group);
@@ -98,6 +103,7 @@ class RepeatedGeometry {
 				groups[_tint ? 0 : id].addInstance(_matrix, _tint ? mat.color : 0xffffff);
 			} else {
 				var mesh:Mesh3D = new Mesh3D(_geometry, 0xffffff, mat);
+				if (_lod != null) mesh.lod = _lod;
 				mesh.setPosition(x, y, z);
 				mesh.scaleY = sy;
 				if (frozen) sources.push(mesh);

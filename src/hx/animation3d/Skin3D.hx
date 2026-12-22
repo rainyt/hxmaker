@@ -15,6 +15,13 @@ class Skin3D {
 		matrices = [for (i in source.joints) new Matrix3D()];
 	}
 
+	/** 同一资源的同步实例复用最终关节结果，各自继续持有独立矩阵。 */
+	@:allow(hx.display3d.Model3D)
+	private function copyPose(other:Skin3D):Void {
+		for (i in 0...matrices.length) matrices[i].copyRawDataFrom(other.matrices[i].rawData);
+		version++;
+	}
+
 	public function update(globals:Array<Matrix3D>):Void {
 		for (i in 0...matrices.length) {
 			matrices[i].copyRawDataFrom(_source.inverseBindMatrices[i]);

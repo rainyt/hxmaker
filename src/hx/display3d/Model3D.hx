@@ -19,6 +19,13 @@ class Model3D extends Node3D {
 	public var meshes(default, null):Array<Mesh3D> = [];
 	public var isDisposed(default, null):Bool = false;
 	public var gpuSkinning(default, set):Bool = true;
+	/** 可选的同步姿态来源。先更新来源，片段、时间或场景不一致时自动独立采样。 */
+	public var poseSource(default, set):Model3D;
+	public var poseVersion(default, null):Int = 0;
+	public var reusedPose(default, null):Bool = false;
+	private var _sampledClip:AnimationClip3D;
+	private var _sampledTime:Float = 0;
+	private var _sceneIndex:Int;
 	private var _data:ModelLayout3D;
 	private var _nodes:Array<Node3D> = [];
 	private var _order:Array<Int> = [];
@@ -40,6 +47,7 @@ class Model3D extends Node3D {
 		_data = asset._data;
 		if (sceneIndex == -1) sceneIndex = _data.scene;
 		if (sceneIndex < 0 || sceneIndex >= _data.scenes.length) throw "模型场景越界";
+		_sceneIndex = sceneIndex;
 		_rest = asset._rest;
 		_pose = _rest.clone();
 		for (index in _data.scenes[sceneIndex]) buildTree(index, this);
@@ -126,7 +134,34 @@ class Model3D extends Node3D {
 		return null;
 	}
 
+	private function set_poseSource(value:Model3D):Model3D {
+		if (value != null && (isDisposed || value.isDisposed || value._data != _data || value._sceneIndex != _sceneIndex))
+			throw "姿态共享需要同一资产、同一场景的有效实例";
+		var cursor:Model3D = value;
+		while (cursor != null) {
+			if (cursor == this) throw "姿态共享不能形成循环";
+			cursor = cursor.poseSource;
+		}
+		return poseSource = value;
+	}
+
 	private function sample(clip:AnimationClip3D, time:Float):Void {
+		_sampledClip = clip;
+		_sampledTime = time;
+		if (poseSource != null && poseSource.isDisposed) poseSource = null;
+		if (poseSource != null && clip != null && poseSource._sampledClip == clip && poseSource._sampledTime == time
+			&& !poseSource.animation.transitioning && !animation.transitioning) {
+			// 单独保留姿态快照，以便下一帧来源切换动作、暂停或释放。
+			_pose.copyFrom(poseSource._pose);
+			for (i in _order) if (_animated[i]) {
+				_local[i].copyRawDataFrom(poseSource._local[i].rawData);
+				_nodes[i].setBase(_local[i]);
+			}
+			for (i in 0..._activeSkins.length) _activeSkins[i].copyPose(poseSource._activeSkins[i]);
+			reusedPose = true;
+			poseVersion++;
+			return;
+		}
 		_pose.sample(_rest, clip, time);
 		applyPose();
 	}
@@ -137,6 +172,7 @@ class Model3D extends Node3D {
 	}
 
 	private function blend(from:AnimationClip3D, fromTime:Float, to:AnimationClip3D, toTime:Float, weight:Float):Void {
+		_sampledClip = null;
 		if (_source == null) _source = _rest.clone();
 		if (_target == null) _target = _rest.clone();
 		if (from != null) _source.sample(_rest, from, fromTime);
@@ -146,6 +182,8 @@ class Model3D extends Node3D {
 	}
 
 	private function applyPose():Void {
+		reusedPose = false;
+		poseVersion++;
 		for (i in _order) {
 			var local:Matrix3D = _local[i];
 			if (!_initialized || _animated[i]) {
@@ -185,6 +223,8 @@ class Model3D extends Node3D {
 		isDisposed = true;
 		if (parent != null) parent.removeChild(this);
 		animation.dispose();
+		poseSource = null;
+		_sampledClip = null;
 		removeChildren();
 		_nodes.resize(0);
 		_order.resize(0);

@@ -53,6 +53,14 @@ class RenderStats3D {
 	private inline function get_savedDrawCalls():Int {
 		return visibleMeshes - mainDrawCalls;
 	}
+	public var lodMeshes(default, null):Int = 0;
+	public var lodSavedTriangles(default, null):Int = 0;
+
+	@:noCompletion public inline function recordLod(meshes:Int, triangles:Int):Void {
+		lodMeshes = meshes;
+		lodSavedTriangles = triangles;
+	}
+
 	public var triangles(default, null):Int = 0;
 	public var culledMeshes(default, null):Int = 0;
 	public var transparentMeshes(default, null):Int = 0;
@@ -99,6 +107,7 @@ class RenderStats3D {
 		profile.reset();
 		#end
 		recordResidency(0, 0, 0, 0, 0, 0);
+		recordLod(0, 0);
 		mainDrawCalls = triangles = vertexBuffers = depthBits = 0;
 		recordEffects(0, 0, 0, false, 0, null);
 		instancedDrawCalls = hardwareInstances = fallbackInstances = staticBatches = 0;

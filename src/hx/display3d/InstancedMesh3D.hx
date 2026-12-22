@@ -14,7 +14,7 @@ class InstancedMesh3D extends Mesh3D {
 	public function new(geometry:Geometry3D, material:Material3D, capacity:Int) {
 		super(geometry, 0xffffff, material);
 		if (geometry.influences != null) throw "独立骨骼姿态不能使用静态几何实例化";
-		instances = new InstanceData3D(capacity);
+		instances = new InstanceData3D(capacity, this);
 	}
 
 	private inline function get_count():Int return instances.count;
@@ -43,13 +43,18 @@ class InstanceData3D {
 	/** 每 64 项缓存一个包围盒；移动单株作物时只扫描所在块的实例。 */
 	public static inline var BLOCK_SIZE:Int = 64;
 	private var _boundsVersion:Int = -1;
+	public var maxScale(default, null):Float = 1;
+	private var _scales:Array<Float>;
 	private var _blocks:Array<Bounds3D> = [];
 	private var _dirtyBlocks:Array<Bool> = [];
 	private var _bounds:Bounds3D = new Bounds3D();
 	private var _temp:Bounds3D = new Bounds3D();
 	private var _matrix:Matrix3D = new Matrix3D();
 
-	public function new(capacity:Int) {
+	private var _owner:InstancedMesh3D;
+
+	public function new(capacity:Int, owner:InstancedMesh3D = null) {
+		_owner = owner;
 		if (capacity < 1 || capacity > 0x1ffffff) throw "三维实例容量无效";
 		this.capacity = capacity;
 		values = new Float32Array(capacity * 16);
@@ -99,6 +104,7 @@ class InstanceData3D {
 			values[offset++] = m[row + 12];
 		}
 		_dirtyBlocks[Std.int(index / BLOCK_SIZE)] = true;
+		if (_owner != null) _owner.notifyBoundsChanged();
 		transformVersion++;
 	}
 
@@ -133,6 +139,7 @@ class InstanceData3D {
 	public function removeAt(index:Int):Int {
 		check(index);
 		var last:Int = --count;
+		if (_owner != null) _owner.notifyBoundsChanged();
 		transformVersion++;
 		_dirtyBlocks[Std.int(last / BLOCK_SIZE)] = true;
 		if (index == last) return -1;
@@ -146,17 +153,28 @@ class InstanceData3D {
 		count = 0;
 		dirtyFrom = capacity;
 		dirtyEnd = 0;
+		if (_owner != null) _owner.notifyBoundsChanged();
 		transformVersion++;
 	}
 
 	@:allow(hx.render3d.Raycaster3D)
 	private inline function blockAt(index:Int):Bounds3D return _blocks[index];
 
+	/** 只为绑定了几何 LOD 的实例组维护代表尺寸。 */
+	@:allow(hx.display3d.Mesh3D)
+	private function trackScale(enabled:Bool):Void {
+		_scales = enabled ? [] : null;
+		if (!enabled) return;
+		_boundsVersion = -1;
+		for (i in 0..._blocks.length) _dirtyBlocks[i] = true;
+	}
+
 	/** 只修改颜色时无需计算包围盒。块缓存由视锥裁剪与射线拾取共享。 */
 	@:allow(hx.display3d.Mesh3D)
 	private function localBounds(source:Bounds3D):Bounds3D {
 		if (_boundsVersion == transformVersion) return _bounds;
 		if (count == 0) _bounds = new Bounds3D();
+		maxScale = 0;
 		var blocks:Int = Math.ceil(count / BLOCK_SIZE);
 		for (index in 0...blocks) {
 			if (_blocks.length == index) _blocks.push(new Bounds3D());
@@ -164,16 +182,23 @@ class InstanceData3D {
 			if (_dirtyBlocks[index]) {
 				var first:Int = index * BLOCK_SIZE;
 				var end:Int = Std.int(Math.min(count, first + BLOCK_SIZE));
+				var scale:Float = 0;
 				for (i in first...end) {
 					getTransformAt(i, _matrix);
+					if (_scales != null) {
+						var m:Array<Float> = _matrix.rawData;
+						for (j in 0...3) scale = Math.max(scale, Math.abs(m[j]) + Math.abs(m[j + 4]) + Math.abs(m[j + 8]));
+					}
 					if (i == first) block.transformFrom(source, _matrix);
 					else {
 						_temp.transformFrom(source, _matrix);
 						block.include(_temp);
 					}
 				}
+				if (_scales != null) _scales[index] = scale;
 				_dirtyBlocks[index] = false;
 			}
+			if (_scales != null) maxScale = Math.max(maxScale, _scales[index]);
 			if (index == 0) _bounds.copyFrom(block);
 			else _bounds.include(block);
 		}

@@ -1,6 +1,7 @@
 package hx.display3d;
 
 import hx.geom.Matrix3D;
+import hx.render3d.SpatialIndex3D;
 
 /** 右手坐标系的三维节点。旋转单位为度，依次绕 X、Y、Z 轴旋转。 */
 class Node3D {
@@ -12,9 +13,42 @@ class Node3D {
 	@:allow(hx.display3d.Model3D)
 	private inline function setBase(value:Matrix3D):Void {
 		_base = value;
-		_dirty = true;
+		changed();
 	}
-	public var visible:Bool = true;
+	public var visible(default, set):Bool = true;
+
+	/** 按需加速直属静态网格的视锥与射线查询。结构变化会延迟到下次查询时重建。 */
+	public var spatialIndexEnabled(get, set):Bool;
+	@:noCompletion public var spatialIndex(default, null):SpatialIndex3D;
+
+	private inline function get_spatialIndexEnabled():Bool return spatialIndex != null;
+
+	private function set_spatialIndexEnabled(value:Bool):Bool {
+		if (value != (spatialIndex != null)) spatialIndex = value ? new SpatialIndex3D(this) : null;
+		return value;
+	}
+
+	private function set_visible(value:Bool):Bool {
+		if (visible != value) notifyBoundsChanged();
+		return visible = value;
+	}
+
+	@:noCompletion public inline function notifyBoundsChanged():Void {
+		if (parent != null && parent.spatialIndex != null) parent.spatialIndex.moved(this);
+	}
+
+	private inline function changed():Void {
+		if (!_dirty) {
+			_dirty = true;
+			notifyBoundsChanged();
+		}
+	}
+
+	private inline function structureChanged():Void {
+		if (spatialIndex != null) spatialIndex.invalidate();
+		if (parent != null && parent.spatialIndex != null) parent.spatialIndex.invalidate();
+	}
+
 	public var numChildren(get, never):Int;
 	public var worldVersion(default, null):Int = 0;
 
@@ -55,6 +89,7 @@ class Node3D {
 			ancestor = ancestor.parent;
 		}
 		if (child.parent != null) child.parent.removeChild(child);
+		structureChanged();
 		_children.push(child);
 		child.parent = this;
 		child._dirty = true;
@@ -63,6 +98,7 @@ class Node3D {
 
 	public function removeChild(child:Node3D):Node3D {
 		if (child == null || child.parent != this) return null;
+		structureChanged();
 		_children.remove(child);
 		child.parent = null;
 		child._dirty = true;
@@ -70,6 +106,7 @@ class Node3D {
 	}
 
 	public function removeChildren():Void {
+		structureChanged();
 		for (child in _children) {
 			child.parent = null;
 			child._dirty = true;
@@ -151,47 +188,47 @@ class Node3D {
 	}
 
 	private inline function set_x(value:Float):Float {
-		if (x != value) _dirty = true;
+		if (x != value) changed();
 		return x = value;
 	}
 
 	private inline function set_y(value:Float):Float {
-		if (y != value) _dirty = true;
+		if (y != value) changed();
 		return y = value;
 	}
 
 	private inline function set_z(value:Float):Float {
-		if (z != value) _dirty = true;
+		if (z != value) changed();
 		return z = value;
 	}
 
 	private inline function set_rotationX(value:Float):Float {
-		if (rotationX != value) _dirty = true;
+		if (rotationX != value) changed();
 		return rotationX = value;
 	}
 
 	private inline function set_rotationY(value:Float):Float {
-		if (rotationY != value) _dirty = true;
+		if (rotationY != value) changed();
 		return rotationY = value;
 	}
 
 	private inline function set_rotationZ(value:Float):Float {
-		if (rotationZ != value) _dirty = true;
+		if (rotationZ != value) changed();
 		return rotationZ = value;
 	}
 
 	private inline function set_scaleX(value:Float):Float {
-		if (scaleX != value) _dirty = true;
+		if (scaleX != value) changed();
 		return scaleX = value;
 	}
 
 	private inline function set_scaleY(value:Float):Float {
-		if (scaleY != value) _dirty = true;
+		if (scaleY != value) changed();
 		return scaleY = value;
 	}
 
 	private inline function set_scaleZ(value:Float):Float {
-		if (scaleZ != value) _dirty = true;
+		if (scaleZ != value) changed();
 		return scaleZ = value;
 	}
 }

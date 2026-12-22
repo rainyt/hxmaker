@@ -1,6 +1,7 @@
 package hx.geom;
 
 /** 轴对齐包围盒。用中心和半长表示，以便直接做平面投影。 */
+@:allow(hx.render3d.SpatialIndex3D)
 class Bounds3D {
 	public var x(default, null):Float;
 	public var y(default, null):Float;

@@ -19,6 +19,17 @@ class Frustum3D {
 		}
 	}
 
+	/** 用于整组都在视锥内时跳过包围盒树的细分查询。 */
+	public function contains(box:Bounds3D):Bool {
+		var i:Int = 0;
+		while (i < 24) {
+			var a:Float = _planes[i++], b:Float = _planes[i++], c:Float = _planes[i++];
+			var distance:Float = a * box.x + b * box.y + c * box.z + _planes[i++];
+			if (distance < Math.abs(a) * box.halfX + Math.abs(b) * box.halfY + Math.abs(c) * box.halfZ) return false;
+		}
+		return true;
+	}
+
 	/** 只有整个包围盒落在同一平面外侧时才剔除。 */
 	public function intersects(box:Bounds3D):Bool {
 		var i:Int = 0;

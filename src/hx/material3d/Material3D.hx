@@ -2,6 +2,8 @@ package hx.material3d;
 
 /** 可在网格之间共享的基础材质。关闭顶点亮度时使用纯色。 */
 class Material3D {
+	/** 共享材质跨越完全透明边界时，刷新空间索引的可见计数。 */
+	@:noCompletion public static var visibilityVersion(default, null):Int = 0;
 	public var color:Int;
 	public var alpha(default, set):Float = 1;
 	public var vertexLighting:Bool;
@@ -32,6 +34,7 @@ class Material3D {
 
 	private function set_alpha(value:Float):Float {
 		if (!(value >= 0 && value <= 1)) throw "三维材质透明度必须在 0 到 1 之间";
+		if ((alpha == 0) != (value == 0)) visibilityVersion++;
 		return alpha = value;
 	}
 

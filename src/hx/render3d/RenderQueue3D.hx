@@ -18,20 +18,32 @@ class RenderQueue3D {
 	public var culledCount(default, null):Int = 0;
 	private var _lightFrustum:Frustum3D;
 	private var _shadows:Bool;
+	private var _pixelScale:Float;
+	private var _viewHeight:Int;
+	private var _verticalRow:Int;
+	public var lodMeshes(default, null):Int = 0;
+	public var lodSavedTriangles(default, null):Int = 0;
 	private var _frustum:Frustum3D = new Frustum3D();
 
 	#if hxmaker_3d_profile
+	public var spatialTests(default, null):Int = 0;
+	public var spatialSkipped(default, null):Int = 0;
+	public var spatialRefits(default, null):Int = 0;
+	public var spatialBuilds(default, null):Int = 0;
 	public var visitedNodes(default, null):Int = 0;
 	public var worldUpdates(default, null):Int = 0;
 	#end
 
 	public function new() {}
 
-	public function collect(root:Node3D, viewProjection:Matrix3D, lightVP:Matrix3D = null):Void {
+	public function collect(root:Node3D, viewProjection:Matrix3D, lightVP:Matrix3D = null, viewHeight:Int = 0, clockwise:Bool = false):Void {
 		#if hxmaker_3d_profile
-		visitedNodes = worldUpdates = 0;
+		visitedNodes = worldUpdates = spatialTests = spatialSkipped = spatialRefits = spatialBuilds = 0;
 		#end
-		visibleCount = culledCount = 0;
+		visibleCount = culledCount = lodMeshes = lodSavedTriangles = 0;
+		_verticalRow = clockwise ? 0 : 1;
+		_viewHeight = viewHeight;
+		_pixelScale = -1;
 		_shadows = lightVP != null;
 		if (_shadows) {
 			if (_lightFrustum == null) _lightFrustum = new Frustum3D();
@@ -64,9 +76,31 @@ class RenderQueue3D {
 				var box:Bounds3D = mesh.updateBounds(world);
 				var solid:Bool = alpha == 1 && !mesh.material.blendTextureAlpha;
 				// 主相机外的网格也可能投影到可见区域，两次裁剪共享一次变换和包围盒。
-				if (_shadows && solid && mesh.castShadow && (!mesh.frustumCulling || _lightFrustum.intersects(box)))
-					casters.push(mesh);
-				if (mesh.frustumCulling && !_frustum.intersects(box)) {
+				var casts:Bool = _shadows && solid && mesh.castShadow && (!mesh.frustumCulling || _lightFrustum.intersects(box));
+				var inside:Bool = !mesh.frustumCulling || _frustum.intersects(box);
+				if (mesh.lod != null && (inside || casts)) {
+					if (_pixelScale < 0) {
+						var row:Int = _verticalRow;
+						_pixelScale = _viewHeight * Math.sqrt(vp[row]*vp[row] + vp[row+4]*vp[row+4] + vp[row+8]*vp[row+8]);
+					}
+					var w:Float = vp[3] * box.x + vp[7] * box.y + vp[11] * box.z + vp[15];
+					var radius:Float = Math.max(box.halfX, Math.max(box.halfY, box.halfZ));
+					if (mesh.instances != null) {
+						// 使用单个实例的代表尺寸，不让组内的间距放大投影像素数。
+						var b:Bounds3D = mesh.geometry.bounds;
+						var t:Array<Float> = world.rawData;
+						var k:Float = Math.max(Math.abs(t[0])+Math.abs(t[4])+Math.abs(t[8]),
+							Math.max(Math.abs(t[1])+Math.abs(t[5])+Math.abs(t[9]), Math.abs(t[2])+Math.abs(t[6])+Math.abs(t[10])));
+						radius = Math.max(b.halfX, Math.max(b.halfY, b.halfZ)) * k * mesh.instances.maxScale;
+					}
+					mesh.selectLod(_pixelScale <= 0 || w <= 0 ? Math.POSITIVE_INFINITY : _pixelScale * radius / w);
+					if (inside && mesh.lodLevel > 0) {
+						lodMeshes += count;
+						lodSavedTriangles += Std.int((mesh.geometry.elementCount - mesh.drawGeometry.elementCount) / 3) * count;
+					}
+				}
+				if (casts) casters.push(mesh);
+				if (!inside) {
 					culledCount += count;
 					culled.push(mesh);
 				} else if (solid) {
@@ -81,6 +115,22 @@ class RenderQueue3D {
 			}
 		}
 		// 父网格的包围盒不包含子节点，父网格被裁掉时仍要继续遍历。
+		if (node.spatialIndex != null) {
+			var index:SpatialIndex3D = node.spatialIndex;
+			var ids:Array<Int> = index.query(_frustum, _shadows ? _lightFrustum : null);
+			culledCount += index.skipped;
+			#if hxmaker_3d_profile
+			worldUpdates += index.worldUpdates;
+			spatialSkipped += index.skipped;
+			spatialTests += index.tested;
+			spatialRefits += index.refitted;
+			if (index.rebuilt) spatialBuilds++;
+			#end
+			if (ids != null) {
+				for (id in ids) visit(node.getChildAt(id), vp);
+				return;
+			}
+		}
 		for (i in 0...node.numChildren) visit(node.getChildAt(i), vp);
 	}
 

@@ -58,6 +58,13 @@ class Raycaster3D {
 				}
 			}
 		}
+		if (node.spatialIndex != null) {
+			var ids:Array<Int> = node.spatialIndex.query(null, null, ray, _distance);
+			if (ids != null) {
+				for (id in ids) visit(node.getChildAt(id), ray);
+				return;
+			}
+		}
 		for (i in 0...node.numChildren) visit(node.getChildAt(i), ray);
 	}
 
@@ -73,7 +80,7 @@ class Raycaster3D {
 		var dx:Float = m[0] * d.x + m[4] * d.y + m[8] * d.z;
 		var dy:Float = m[1] * d.x + m[5] * d.y + m[9] * d.z;
 		var dz:Float = m[2] * d.x + m[6] * d.y + m[10] * d.z;
-		var g:Geometry3D = mesh.geometry;
+		var g:Geometry3D = mesh.drawGeometry;
 		var count:Int = Std.int(g.elementCount / 3);
 		var vertices:Array<Float> = mesh.skinBinding == null ? g.getVertexData() : mesh.skinBinding.vertices();
 		for (triangle in 0...count) {

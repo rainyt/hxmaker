@@ -39,6 +39,13 @@ class RenderProfile3D {
 	public var textureBinds:Int = 0;
 	public var worldUpdates:Int = 0;
 	public var visitedNodes:Int = 0;
+	public var spatialTests:Int = 0;
+	public var spatialSkipped:Int = 0;
+	public var spatialBuilds:Int = 0;
+	public var spatialRefits:Int = 0;
+	public var poseUpdates:Int = 0;
+	public var poseReuses:Int = 0;
+	public var poseSkipped:Int = 0;
 	public var createdResources:Int = 0;
 	public var releasedResources:Int = 0;
 	public var reuploads:Int = 0;
@@ -50,6 +57,16 @@ class RenderProfile3D {
 	private var _last:Float = -1;
 	private var _start:Float;
 	private var _pendingUpdate:Float = 0;
+	private var _updates:Int = 0;
+	private var _reuses:Int = 0;
+	private var _skips:Int = 0;
+
+	/** 在业务更新后按需汇总角色姿态，支持一次显示帧内多次逻辑更新。 */
+	public inline function addPoses(updates:Int, reuses:Int, skipped:Int):Void {
+		_updates += updates;
+		_reuses += reuses;
+		_skips += skipped;
+	}
 
 	@:noCompletion public inline function addUpdate(ms:Float):Void {
 		_pendingUpdate += ms;
@@ -70,6 +87,10 @@ class RenderProfile3D {
 		frameMs = _last < 0 ? 0 : _start - _last;
 		_last = _start;
 		frame = id;
+		poseUpdates = _updates;
+		poseReuses = _reuses;
+		poseSkipped = _skips;
+		_updates = _reuses = _skips = 0;
 		updateMs = _pendingUpdate;
 		_pendingUpdate = 0;
 		width = w;
@@ -88,6 +109,8 @@ class RenderProfile3D {
 	}
 
 	@:noCompletion public function reset():Void {
+		spatialTests = spatialSkipped = spatialBuilds = spatialRefits = 0;
+		poseUpdates = poseReuses = poseSkipped = _updates = _reuses = _skips = 0;
 		_last = -1;
 		gpuSupported = false;
 		createdResources = releasedResources = reuploads = stateQueries = 0;

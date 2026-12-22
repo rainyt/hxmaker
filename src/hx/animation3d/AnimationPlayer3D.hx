@@ -29,6 +29,21 @@ class AnimationPlayer3D extends EventDispatcher {
 	/** 过渡完成比例，范围 0 至 1；没有过渡时为 1。 */
 	public var transitionProgress(get, never):Float;
 
+	/** 仅限制常规播放时的姿态采样，零为每帧。时间、事件及动作过渡保持逐帧推进。 */
+	public var poseRate(default, set):Float = 0;
+	public var skippedPose(default, null):Bool = false;
+	private var _poseInterval:Float = 0;
+	private var _poseElapsed:Float = 0;
+
+	private function set_poseRate(value:Float):Float {
+		if (!(value >= 0 && Math.isFinite(value))) throw "动画姿态频率无效";
+		if (poseRate != value) {
+			_poseInterval = value > 0 ? 1 / value : 0;
+			_poseElapsed = _poseInterval;
+		}
+		return poseRate = value;
+	}
+
 	private var _playbackSpeed:Float = 1;
 	private var _clips:Array<AnimationClip3D>;
 	private var _clip:AnimationClip3D;
@@ -68,6 +83,7 @@ class AnimationPlayer3D extends EventDispatcher {
 		if (!Math.isFinite(value) || value < 0)
 			throw "动画速度必须是非负有限数值";
 		execute(() -> {
+			if (value == 0) syncPose();
 			_playbackSpeed = value;
 		});
 		return value;
@@ -133,6 +149,7 @@ class AnimationPlayer3D extends EventDispatcher {
 	/** 冻结播放和过渡，保留当前姿态。 */
 	public function pause():Void {
 		execute(() -> {
+			syncPose();
 			playing = false;
 		});
 	}
@@ -241,6 +258,15 @@ class AnimationPlayer3D extends EventDispatcher {
 			_fadeTime = Math.min(_fadeDuration, _fadeTime + step);
 			faded = _fadeTime >= _fadeDuration;
 		}
+		if (_poseInterval > 0) {
+			_poseElapsed += dt;
+			if (!transitioning && !completed && loops == 0 && _poseElapsed + 1e-9 < _poseInterval) {
+				skippedPose = true;
+				return;
+			}
+			// 保留不足一个周期的余量，避免帧间隔波动导致持续降到更低频率。
+			_poseElapsed = _poseElapsed >= _poseInterval ? _poseElapsed % _poseInterval : 0;
+		}
 		applyCurrent();
 		if (faded)
 			cancelFade();
@@ -256,7 +282,15 @@ class AnimationPlayer3D extends EventDispatcher {
 			emit(AnimationEvent3D.FADE_COMPLETE);
 	}
 
+	private function syncPose():Void {
+		if (skippedPose && _clip != null) {
+			applyCurrent();
+			_poseElapsed = 0;
+		}
+	}
+
 	private function applyCurrent():Void {
+		skippedPose = false;
 		if (transitioning && _fadeTime < _fadeDuration) {
 			_blending.apply(_sourceClip, _sourceClip == null ? 0 : _sourceClip.start + _sourceTime, _clip, _clip.start + time, transitionProgress);
 		} else
@@ -264,6 +298,8 @@ class AnimationPlayer3D extends EventDispatcher {
 	}
 
 	private function cancelFade():Void {
+		skippedPose = false;
+		_poseElapsed = 0;
 		transitioning = false;
 		_sourceClip = null;
 		_sourceTime = 0;

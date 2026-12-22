@@ -21,6 +21,11 @@ class GameStage extends Stage {
 	private var _history:Baselines;
 	private var _config:CaseConfig;
 	private var _mixExplicit:Bool = false;
+	private var _sunExplicit:Bool = false;
+	private var _moonExplicit:Bool = false;
+	private var _starsExplicit:Bool = false;
+	private var _atmosphereExplicit:Bool = false;
+	private var _sunHeightExplicit:Bool = false;
 	private var _plan:Array<CaseConfig> = [];
 	private var _recorder:Recorder;
 	private var _index:Int = 0;
@@ -87,7 +92,7 @@ class GameStage extends Stage {
 		Panel.select("yaw").onchange = function(_) {
 			if (_phase != "idle" || _world == null || _config == null) return;
 			var sky:String = Panel.select("sky").value;
-			if (sky != "cube" && sky != "procedural" && sky != "blend") return;
+			if (!SampleSky.isRotatable(sky)) return;
 			_config.yaw = Std.parseInt(Panel.select("yaw").value);
 			if (_world.config != null && _world.scene.environment != null && _world.updateSky(_config)) {
 				idleHint();
@@ -101,13 +106,13 @@ class GameStage extends Stage {
 		Panel.select("sky").onchange = function(_) {
 			var sky:String = Panel.select("sky").value;
 			var previousSky:String = _world != null && _world.config != null ? Cases.sky(_world.config) : "";
-			var wasExtended:Bool = previousSky == "procedural" || previousSky == "blend";
-			var enteringExtended:Bool = (sky == "procedural" || sky == "blend") && previousSky != "" && previousSky != sky && !wasExtended;
-			if (enteringExtended) {
-				if (Panel.select("sunPreset").value == "off" && Panel.select("moonPreset").value == "off") {
-					Panel.select("sunPreset").value = "dusk";
-					Panel.select("moonPreset").value = "night";
-				}
+			if (previousSky != "" && previousSky != sky) {
+				// 未显式覆盖的日月、星空、大气与太阳高度随天空预设切换，显式设置保持不变。
+				if (!_sunExplicit) Panel.select("sunPreset").value = SampleSky.modeSunPreset(sky);
+				if (!_moonExplicit) Panel.select("moonPreset").value = SampleSky.modeMoonPreset(sky);
+				if (!_starsExplicit) Panel.input("stars").checked = SampleSky.modeStars(sky);
+				if (!_atmosphereExplicit) Panel.input("atmosphere").checked = SampleSky.modeAtmosphere(sky);
+				if (!_sunHeightExplicit) setSunHeightControl(SampleSky.modeSunHeight(sky));
 			}
 			if (sky == "blend" && previousSky != "blend" && !_mixExplicit && mixValue() == 0) {
 				Panel.input("mix").value = "50";
@@ -116,13 +121,23 @@ class GameStage extends Stage {
 			change();
 		};
 		Panel.el("mix").oninput = function(_) onMixInput();
-		for (id in ["projection","spatial","lod","pose","regionMode","budget","hold","count","drawMode","indexed","chunk","batch","skin","animation","lighting","shadow","bloom","gpuTimer","quality","lights","clouds","sunPreset","moonPreset"])
+		Panel.el("starDensity").oninput = function(_) onStarDensityInput();
+		Panel.select("sunPreset").onchange = function(_) {
+			_sunExplicit = true;
+			if (!_sunHeightExplicit) setSunHeightControl(SampleSky.NO_SUN_HEIGHT);
+			change();
+		};
+		Panel.select("moonPreset").onchange = function(_) { _moonExplicit = true; change(); };
+		Panel.input("stars").onchange = function(_) { _starsExplicit = true; change(); };
+		Panel.input("atmosphere").onchange = function(_) { _atmosphereExplicit = true; change(); };
+		Panel.input("sunHeight").onchange = function(_) { _sunHeightExplicit = true; change(); };
+		for (id in ["projection","spatial","lod","pose","regionMode","budget","hold","count","drawMode","indexed","chunk","batch","skin","animation","lighting","shadow","bloom","gpuTimer","quality","lights","clouds"])
 			Panel.el(id).onchange = function(_) change();
 		Panel.el("scope").onchange = Panel.el("duration").onchange = function(_) idleHint();
 		Panel.el("reset").onclick = function(_) {
 			Panel.select("scope").value = "one";
 			Panel.select("duration").value = "15";
-			_mixExplicit = false;
+			_mixExplicit = _sunExplicit = _moonExplicit = _starsExplicit = _atmosphereExplicit = _sunHeightExplicit = false;
 			choose(Cases.preset("actors"));
 		};
 		Panel.el("run").onclick = function(_) {
@@ -163,10 +178,15 @@ class GameStage extends Stage {
 			if (hold != null && [0,30,120,600,1800].indexOf(hold) >= 0) c.hold = hold;
 		}
 		var sky:String = query.get("sky");
-		if (["off","gradient","cube","procedural","blend"].indexOf(sky) >= 0 && (Cases.repeated(c.kind) || c.lighting)) {
+		if (["off","gradient","cube","procedural","blend","night","sunset","day"].indexOf(sky) >= 0 && (Cases.repeated(c.kind) || c.lighting)) {
 			c.sky = sky;
 			if (sky != "off") c.lighting = true;
 		}
+		var skyMode:String = Cases.sky(c);
+		c.stars = SampleSky.modeStars(skyMode);
+		c.atmosphere = SampleSky.modeAtmosphere(skyMode);
+		c.starDensity = 55;
+		c.sunHeight = SampleSky.modeSunHeight(skyMode);
 		var mix:String = query.get("mix");
 		var mixParsed:Null<Int> = Std.parseInt(mix ?? "");
 		if (mixParsed != null) {
@@ -176,11 +196,32 @@ class GameStage extends Stage {
 		var clouds:String = query.get("clouds");
 		if (["off","low","high"].indexOf(clouds) >= 0) c.clouds = clouds;
 		var sun:String = query.get("sun");
-		if (["off","follow","noon","dusk"].indexOf(sun) >= 0) c.sunPreset = sun;
-		else if (sun == null && (c.sky == "procedural" || c.sky == "blend")) c.sunPreset = "dusk";
+		if (["off","follow","noon","dusk"].indexOf(sun) >= 0) {
+			c.sunPreset = sun;
+			_sunExplicit = true;
+		} else c.sunPreset = SampleSky.modeSunPreset(skyMode);
 		var moon:String = query.get("moon");
-		if (["off","night","follow"].indexOf(moon) >= 0) c.moonPreset = moon;
-		else if (moon == null && (c.sky == "procedural" || c.sky == "blend")) c.moonPreset = "night";
+		if (["off","night","follow"].indexOf(moon) >= 0) {
+			c.moonPreset = moon;
+			_moonExplicit = true;
+		} else c.moonPreset = SampleSky.modeMoonPreset(skyMode);
+		var starsParam:String = query.get("stars");
+		if (starsParam == "on" || starsParam == "off") {
+			c.stars = starsParam == "on";
+			_starsExplicit = true;
+		}
+		var atmoParam:String = query.get("atmosphere");
+		if (atmoParam == "on" || atmoParam == "off") {
+			c.atmosphere = atmoParam == "on";
+			_atmosphereExplicit = true;
+		}
+		var densityParsed:Null<Int> = Std.parseInt(query.get("starDensity") ?? "");
+		if (densityParsed != null) c.starDensity = densityParsed < 0 ? 0 : densityParsed >100 ? 100 : densityParsed;
+		var heightParsed:Null<Int> = Std.parseInt(query.get("sunHeight") ?? "");
+		if (heightParsed != null) {
+			c.sunHeight = heightParsed == SampleSky.NO_SUN_HEIGHT ? heightParsed : heightParsed < -90 ? -90 : heightParsed > 90 ? 90 : heightParsed;
+			_sunHeightExplicit = true;
+		} else if (_sunExplicit && c.sunPreset != "off") c.sunHeight = SampleSky.NO_SUN_HEIGHT;
 		var yaw:Null<Int> = Std.parseInt(query.get("yaw") ?? "");
 		if (yaw != null && [0,45,90,180,270].indexOf(yaw) >= 0) c.yaw = yaw;
 		var pose:String = query.get("pose");
@@ -201,7 +242,7 @@ class GameStage extends Stage {
 		c.lod = c.kind == "spheres" && c.draw != "static" && query.get("lod") == "on";
 		if (Cases.actor(c.kind) || Cases.repeated(c.kind)) c.perspective = query.get("projection") == "perspective";
 		var scope:String = query.get("scope");
-		if (scope == "spatial" || scope == "quality" || scope == "sky") Panel.select("scope").value = scope;
+		if (scope == "spatial" || scope == "quality" || scope == "sky" || scope == "atmosphere") Panel.select("scope").value = scope;
 		c.indexed = query.get("indexed") != "off";
 		choose(c);
 		lock(false);
@@ -226,6 +267,11 @@ class GameStage extends Stage {
 		Panel.select("clouds").value = Cases.clouds(c);
 		Panel.select("sunPreset").value = Cases.sunPreset(c);
 		Panel.select("moonPreset").value = Cases.moonPreset(c);
+		Panel.input("stars").checked = Cases.stars(c);
+		Panel.input("atmosphere").checked = Cases.atmosphere(c);
+		Panel.input("starDensity").value = Std.string(Cases.starDensity(c));
+		Panel.text("starDensityValue", Cases.starDensity(c) + "%");
+		setSunHeightControl(Cases.sunHeight(c));
 		Panel.select("projection").value = c.perspective ? "perspective" : "ortho";
 		Panel.select("pose").value = c.pose;
 		Panel.input("spatial").checked = c.spatial;
@@ -279,25 +325,35 @@ class GameStage extends Stage {
 		var cloudsValue:String = Panel.select("clouds").value;
 		var sunValue:String = Panel.select("sunPreset").value;
 		var moonValue:String = Panel.select("moonPreset").value;
+		var starsValue:Bool = Panel.input("stars").checked;
+		var atmoValue:Bool = Panel.input("atmosphere").checked;
+		var densityValue:Int = starDensityValue();
+		Panel.text("starDensityValue", densityValue + "%");
+		var sunHeightValue:Int = sunHeightValue();
 		var mixPercent:Int = mixValue();
 		Panel.text("mixValue", mixPercent + "%");
 		// 正交相机的背景射线彼此平行；六面、程序化、混合以及云/日月叠加渐变都需要透视相机。
 		var perspectiveOverlay:Bool = sky != "off" && (cloudsValue != "off" || sunValue != "off" || moonValue != "off");
-		var perspectiveSky:Bool = sky == "cube" || sky == "procedural" || sky == "blend" || perspectiveOverlay;
+		var perspectiveSky:Bool = sky == "cube" || SampleSky.isProcedural(sky) || sky == "blend" || perspectiveOverlay;
 		if (perspectiveSky) Panel.select("projection").value = "perspective";
 		Panel.select("projection").disabled = perspectiveSky;
-		Panel.select("yaw").disabled = sky == "off" || sky == "gradient";
+		Panel.select("yaw").disabled = !SampleSky.isRotatable(sky);
 		Panel.input("mix").disabled = !lit || sky != "blend";
 		Panel.select("clouds").disabled = !lit || sky == "off";
 		Panel.select("sunPreset").disabled = !lit || sky == "off";
 		Panel.select("moonPreset").disabled = !lit || sky == "off";
+		var procSky:Bool = lit && SampleSky.isProcedural(sky);
+		Panel.input("stars").disabled = !procSky;
+		Panel.input("atmosphere").disabled = !procSky;
+		Panel.input("starDensity").disabled = !procSky;
+		Panel.input("sunHeight").disabled = !procSky;
 		Panel.input("lod").disabled = draw == "static";
 		if (draw == "static") Panel.input("lod").checked = false;
 		Panel.select("pose").disabled = !Panel.input("animation").checked;
 		_config = {
 			spatial:repeated && Panel.input("spatial").checked, lod:kind == "spheres" && draw != "static" && Panel.input("lod").checked,
 			pose:actor && Panel.input("animation").checked ? Panel.select("pose").value : "full",
-			sky:sky, yaw:(sky == "cube" || sky == "procedural" || sky == "blend") ? Std.parseInt(Panel.select("yaw").value) : 0,
+			sky:sky, yaw:SampleSky.isRotatable(sky) ? Std.parseInt(Panel.select("yaw").value) : 0,
 			perspective:Panel.select("projection").value == "perspective",
 			regionMode:Panel.select("regionMode").value, budget:Std.parseInt(Panel.select("budget").value),
 			hold:Std.parseInt(Panel.select("hold").value),
@@ -306,7 +362,9 @@ class GameStage extends Stage {
 			animation:Panel.input("animation").checked, lighting:lit, shadow:lit ? Std.parseInt(Panel.select("shadow").value) : 0,
 			bloom:lit && Panel.input("bloom").checked, gpuTimer:Panel.input("gpuTimer").checked, quality:Panel.select("quality").value,
 			lights:Std.parseInt(Panel.select("lights").value), mix:mixPercent,
-			clouds:cloudsValue, sunPreset:sunValue, moonPreset:moonValue
+			clouds:cloudsValue, sunPreset:sunValue, moonPreset:moonValue,
+			stars:procSky && starsValue, atmosphere:procSky && atmoValue,
+			starDensity:procSky ? densityValue : 55, sunHeight:procSky ? sunHeightValue : SampleSky.NO_SUN_HEIGHT
 		};
 		if (_world != null) {
 			var previous:CaseConfig = _world.config;
@@ -319,6 +377,37 @@ class GameStage extends Stage {
 			resetWindow();
 			idleHint();
 		}
+	}
+
+	/** 星空密度滑块高频路径：只更新现有 Sky3D.starDensity，避免重建场景。 */
+	private function onStarDensityInput():Void {
+		var densityPercent:Int = starDensityValue();
+		Panel.text("starDensityValue", densityPercent + "%");
+		if (_phase == "idle" && _world != null && _config != null && _world.updateSkyStarDensity(densityPercent)) {
+			_config.starDensity = densityPercent;
+			return;
+		}
+		change();
+	}
+
+	private function starDensityValue():Int {
+		var raw:String = Panel.input("starDensity").value;
+		var parsed:Null<Int> = Std.parseInt(raw);
+		if (parsed == null) return 55;
+		return parsed < 0 ? 0 : parsed > 100 ? 100 : parsed;
+	}
+
+	private function sunHeightValue():Int {
+		var raw:String = StringTools.trim(Panel.input("sunHeight").value);
+		if (raw == "") return SampleSky.NO_SUN_HEIGHT;
+		var parsed:Null<Int> = Std.parseInt(raw);
+		if (parsed == null) return SampleSky.NO_SUN_HEIGHT;
+		if (parsed == SampleSky.NO_SUN_HEIGHT) return parsed;
+		return parsed < -90 ? -90 : parsed > 90 ? 90 : parsed;
+	}
+
+	private function setSunHeightControl(value:Int):Void {
+		Panel.input("sunHeight").value = value == SampleSky.NO_SUN_HEIGHT ? "" : Std.string(value);
 	}
 
 	/** 混合滑块高频路径：只更新现有 Sky3D.blend 和懒加载第二张图，避免重建场景。 */
@@ -360,6 +449,7 @@ class GameStage extends Stage {
 			Panel.select("scope").value == "spatial" ? "11 项固定对照，分别比较空间索引、几何 LOD、姿态与天空。" :
 			Panel.select("scope").value == "quality" ? "5 项画质对照，相同相机、光照、1024 阴影、两盏局部光与泛光请求。" :
 			Panel.select("scope").value == "sky" ? "6 项天空对照，相同视角与前景比较渐变、单/双天空、程序化日月与低/高云。" :
+			Panel.select("scope").value == "atmosphere" ? "6 项 P2 对照：相同镜头/前景比较夜景星空关开、日落大气关开与白天大气关开。" :
 			_config.kind == "sky" && !all ? "拖拽环视天空，选择 0 个材质球可单独观察背景。" :
 			Panel.select("scope").value == "regions" ? "9 项固定对照，覆盖三种处理方式和三档预算。" :
 			_config.kind == "zones" && !all ? "采样时依次经过 A、B、C，再返回并卸载。" :
@@ -401,6 +491,7 @@ class GameStage extends Stage {
 			case "geometry": Cases.geometrySuite(_config.gpuTimer);
 			case "quality": Cases.qualitySuite(_config.gpuTimer);
 			case "sky": Cases.skySuite(_config.gpuTimer);
+			case "atmosphere": Cases.atmosphereSuite(_config.gpuTimer);
 			default: [_config];
 		};
 		_index = 0;
@@ -484,6 +575,9 @@ class GameStage extends Stage {
 			sunPreset:Cases.sunPreset(_world.config), moonPreset:Cases.moonPreset(_world.config),
 			skyMode:stats.skyMode, skyBlend:stats.skyBlend, skyClouds:Std.string(stats.skyClouds), skyTextureReads:stats.skyTextureReads,
 			skySun:stats.skySun, skyMoon:stats.skyMoon, skyWarning:stats.skyWarning,
+			starsRequested:Cases.stars(_world.config), atmosphereRequested:Cases.atmosphere(_world.config),
+			starDensityRequested:Cases.starDensity(_world.config), sunHeightRequested:Cases.sunHeight(_world.config),
+			skyStars:stats.skyStars, skyAtmosphere:stats.skyAtmosphere,
 			device:caps == null ? null : {
 				textureSlots:caps.textureSlots, vertexUniformVectors:caps.vertexUniformVectors, maxTextureSize:caps.maxTextureSize,
 				maxCubeMapSize:caps.maxCubeMapSize, maxRenderbufferSize:caps.maxRenderbufferSize, maxShadowSize:caps.maxShadowSize,
@@ -502,7 +596,12 @@ class GameStage extends Stage {
 		if (Cases.skyExtended(c)) {
 			signature += Json.stringify(["sky61", Cases.sky(c), Cases.mix(c), Cases.clouds(c), Cases.sunPreset(c), Cases.moonPreset(c),
 				stats.skyMode, stats.skyBlend, Std.string(stats.skyClouds), stats.skyTextureReads, stats.skySun, stats.skyMoon, stats.skyWarning != null]);
-		} else if (c.lighting && c.sky != null && c.sky != "off") {
+		}
+		if (Cases.skyP2(c)) {
+			signature += Json.stringify(["skyP2", Cases.stars(c), Cases.atmosphere(c), Cases.starDensity(c), Cases.sunHeight(c),
+				stats.skyStars, stats.skyAtmosphere, stats.skyWarning != null]);
+		}
+		if (!Cases.skyExtended(c) && c.lighting && c.sky != null && c.sky != "off") {
 			// 旧天空设置保持旧签名；实际模式未按请求生效或出现回退时附加实际信息，避免误比。
 			var expectedMode:String = c.sky == "cube" ? "cube" : c.sky == "gradient" ? "gradient" : null;
 			if (expectedMode != null && (stats.skyMode != expectedMode || stats.skyWarning != null))

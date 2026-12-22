@@ -35,4 +35,11 @@ typedef CaseConfig = {
 	var sunPreset:String;
 	/** 月亮预设：off、night、follow。 */
 	var moonPreset:String;
+	/** P2 请求星空与大气开关；旧基线缺失按 false。 */
+	var stars:Bool;
+	var atmosphere:Bool;
+	/** 星空密度 0..100，默认 55。 */
+	var starDensity:Int;
+	/** 太阳高度角（度），SampleSky.NO_SUN_HEIGHT 表示跟随预设方向。 */
+	var sunHeight:Int;
 }

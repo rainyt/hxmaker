@@ -74,11 +74,19 @@ class Baselines {
 			if (c.lighting && c.sky != null) {
 				var skyMode:String = Cases.sky(c);
 				detail += skyMode == "cube" ? ' · 天空盒 ${c.yaw}°' : skyMode == "procedural" ? ' · 程序化天空 ${c.yaw}°'
-					: skyMode == "blend" ? ' · 双六面 ${Cases.mix(c)}%' : skyMode == "gradient" ? " · 渐变" : " · 无天空";
+					: skyMode == "blend" ? ' · 双六面 ${Cases.mix(c)}%' : skyMode == "night" ? ' · 夜空 ${c.yaw}°'
+					: skyMode == "sunset" ? ' · 日落 ${c.yaw}°' : skyMode == "day" ? ' · 白天 ${c.yaw}°'
+					: skyMode == "gradient" ? " · 渐变" : " · 无天空";
 				if (skyMode != "off") {
 					if (Cases.sunPreset(c) != "off") detail += " · 请求日 " + Cases.sunPreset(c);
 					if (Cases.moonPreset(c) != "off") detail += " · 请求月 " + Cases.moonPreset(c);
 					if (Cases.clouds(c) != "off") detail += " · 请求云 " + Cases.clouds(c);
+					if (Cases.skyP2(c)) {
+						if (Cases.stars(c)) detail += " · 请求星空";
+						if (Cases.atmosphere(c)) detail += " · 请求大气";
+						if (Cases.starDensity(c) != 55) detail += " · 星密度 " + Cases.starDensity(c) + "%";
+						if (Cases.sunHeight(c) != SampleSky.NO_SUN_HEIGHT) detail += " · 太阳高度 " + Cases.sunHeight(c) + "°";
+					}
 				}
 			}
 			if (c.spatial) detail += " · 空间索引";
@@ -110,6 +118,11 @@ class Baselines {
 				if (Reflect.hasField(r.runtime, "skyMoon") && r.runtime.skyMoon == true) detail += " · 月";
 				if (Reflect.hasField(r.runtime, "skyWarning") && r.runtime.skyWarning != null)
 					detail += " · 天空降级：" + r.runtime.skyWarning;
+				if (Reflect.hasField(r.runtime, "skyStars") && r.runtime.skyStars != null) {
+					detail += " · 实际星空 " + r.runtime.skyStars;
+					if (Reflect.hasField(r.runtime, "skyAtmosphere") && r.runtime.skyAtmosphere != null)
+						detail += " · 实际大气 " + r.runtime.skyAtmosphere;
+				}
 			}
 			if (!c.animation && Cases.actor(c.kind)) detail += " · 静止";
 			detail += " · " + r.runtime.duration;

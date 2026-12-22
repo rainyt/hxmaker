@@ -23,8 +23,15 @@ class LightingPanel extends Box {
 	private var _clouds:String = "off";
 	private var _sunPreset:String = "off";
 	private var _moonPreset:String = "off";
+	private var _stars:Bool = false;
+	private var _atmosphere:Bool = false;
+	private var _starDensity:Int = 55;
+	private var _sunHeight:Int = SampleSky.NO_SUN_HEIGHT;
 	private var _sunAuto:Bool = true;
 	private var _moonAuto:Bool = true;
+	private var _starsAuto:Bool = true;
+	private var _atmosphereAuto:Bool = true;
+	private var _sunHeightAuto:Bool = true;
 	private var _mixAuto:Bool = true;
 	private var _rotateSky:Bool = false;
 	private var _particles:ParticleSystem3D;
@@ -73,6 +80,10 @@ class LightingPanel extends Box {
 		else if (rawSky == "cube") _skyMode = 2;
 		else if (rawSky == "procedural") _skyMode = 3;
 		else if (rawSky == "blend") _skyMode = 4;
+		else if (rawSky == "night") _skyMode = 5;
+		else if (rawSky == "sunset") _skyMode = 6;
+		else if (rawSky == "day") _skyMode = 7;
+		var skyMode:String = SampleSky.keys[_skyMode];
 		var rawMix:String = SafeWeb.query("mix");
 		var mixValue:Null<Int> = rawMix == null ? null : Std.parseInt(rawMix);
 		if (mixValue != null) {
@@ -82,13 +93,51 @@ class LightingPanel extends Box {
 		var rawClouds:String = SafeWeb.query("clouds");
 		if (rawClouds == "off" || rawClouds == "low" || rawClouds == "high") _clouds = rawClouds;
 		var rawSun:String = SafeWeb.query("sun");
-		if (rawSun == "off" || rawSun == "follow" || rawSun == "noon" || rawSun == "dusk") _sunPreset = rawSun;
-		else if (rawSun == null && (_skyMode == 3 || _skyMode == 4)) _sunPreset = "dusk";
-		_sunAuto = rawSun == null;
+		if (rawSun == "off" || rawSun == "follow" || rawSun == "noon" || rawSun == "dusk") {
+			_sunPreset = rawSun;
+			_sunAuto = false;
+		} else if (rawSun == null) {
+			_sunPreset = SampleSky.modeSunPreset(skyMode);
+			_sunAuto = true;
+		} else _sunAuto = false;
 		var rawMoon:String = SafeWeb.query("moon");
-		if (rawMoon == "off" || rawMoon == "night" || rawMoon == "follow") _moonPreset = rawMoon;
-		else if (rawMoon == null && (_skyMode == 3 || _skyMode == 4)) _moonPreset = "night";
-		_moonAuto = rawMoon == null;
+		if (rawMoon == "off" || rawMoon == "night" || rawMoon == "follow") {
+			_moonPreset = rawMoon;
+			_moonAuto = false;
+		} else if (rawMoon == null) {
+			_moonPreset = SampleSky.modeMoonPreset(skyMode);
+			_moonAuto = true;
+		} else _moonAuto = false;
+		var rawStars:String = SafeWeb.query("stars");
+		if (rawStars == "on" || rawStars == "off") {
+			_stars = rawStars == "on";
+			_starsAuto = false;
+		} else {
+			_stars = SampleSky.modeStars(skyMode);
+			_starsAuto = true;
+		}
+		var rawAtmosphere:String = SafeWeb.query("atmosphere");
+		if (rawAtmosphere == "on" || rawAtmosphere == "off") {
+			_atmosphere = rawAtmosphere == "on";
+			_atmosphereAuto = false;
+		} else {
+			_atmosphere = SampleSky.modeAtmosphere(skyMode);
+			_atmosphereAuto = true;
+		}
+		var rawDensity:String = SafeWeb.query("starDensity");
+		var densityValue:Null<Int> = rawDensity == null || rawDensity == "" ? null : Std.parseInt(rawDensity);
+		if (densityValue != null) _starDensity = densityValue < 0 ? 0 : densityValue > 100 ? 100 : densityValue;
+		var rawHeight:String = SafeWeb.query("sunHeight");
+		var heightValue:Null<Int> = rawHeight == null || rawHeight == "" ? null : Std.parseInt(rawHeight);
+		if (heightValue != null) {
+			_sunHeight = heightValue == SampleSky.NO_SUN_HEIGHT ? heightValue : heightValue < -90 ? -90 : heightValue > 90 ? 90 : heightValue;
+			_sunHeightAuto = false;
+		} else {
+			_sunHeight = SampleSky.modeSunHeight(skyMode);
+			_sunHeightAuto = true;
+		}
+		// URL 显式指定可见日轮且未给高度时，保留日轮预设方向而不是叠加模式默认高度。
+		if (!_sunAuto && _sunPreset != "off" && _sunHeightAuto) _sunHeight = SampleSky.NO_SUN_HEIGHT;
 		_rotateSky = SafeWeb.query("spin") == "on";
 		var rawYaw:String = SafeWeb.query("yaw");
 		var yaw:Float = rawYaw == null ? 0 : Std.parseFloat(rawYaw);
@@ -125,16 +174,15 @@ class LightingPanel extends Box {
 			case 2: _sunSide = -_sunSide;
 			case 3: _lights = !_lights;
 			case 4:
-				_skyMode = (_skyMode + 1) % 5;
-				if (_skyMode == 3 || _skyMode == 4) {
-					if (_sunAuto && _sunPreset == "off") _sunPreset = "dusk";
-					if (_moonAuto && _moonPreset == "off") _moonPreset = "night";
-					if (_skyMode == 4 && _mixAuto && _mix == 0) _mix = 50;
-				} else {
-					// 自动补上的日月在切回原渐变/六面/关闭时取消；URL 显式预设保持不变。
-					if (_sunAuto) _sunPreset = "off";
-					if (_moonAuto) _moonPreset = "off";
-				}
+				_skyMode = (_skyMode + 1) % SampleSky.keys.length;
+				var mode:String = SampleSky.keys[_skyMode];
+				// 未显式覆盖的日月、星空、大气与太阳高度随天空预设切换；URL 显式值保持不变。
+				if (_sunAuto) _sunPreset = SampleSky.modeSunPreset(mode);
+				if (_moonAuto) _moonPreset = SampleSky.modeMoonPreset(mode);
+				if (_starsAuto) _stars = SampleSky.modeStars(mode);
+				if (_atmosphereAuto) _atmosphere = SampleSky.modeAtmosphere(mode);
+				if (_sunHeightAuto) _sunHeight = SampleSky.modeSunHeight(mode);
+				if (_skyMode == 4 && _mixAuto && _mix == 0) _mix = 50;
 			case 5: _env.fogEnd = _env.fogEnd > 0 ? 0 : 23;
 			case 7: _effects = !_effects;
 			case 6: _env.bloomStrength = _env.bloomStrength > 0 ? 0 : 0.9;
@@ -160,7 +208,11 @@ class LightingPanel extends Box {
 		_env.skyColor = 0x071324;
 		_env.horizonColor = 0x192950;
 		_env.skyEnabled = _skyMode != 0;
-		SampleSky.applySky(_env, SampleSky.keys[_skyMode], _mix, _clouds, _sunPreset, _moonPreset, _env.skyRotationY, _cube, _cube2);
+		var skyMode:String = SampleSky.keys[_skyMode];
+		var procedural:Bool = SampleSky.isProcedural(skyMode);
+		SampleSky.applySky(_env, skyMode, _mix, _clouds, _sunPreset, _moonPreset, _env.skyRotationY, _cube, _cube2,
+			procedural && _stars, procedural && _atmosphere, procedural ? _starDensity : 55,
+			procedural ? _sunHeight : SampleSky.NO_SUN_HEIGHT);
 		visible = active;
 		_env.sun.direction.setTo(_sunSide * 0.82, -1.1, -0.62);
 		_env.sun.shadows = _shadow != 0;

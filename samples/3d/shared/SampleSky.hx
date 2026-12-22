@@ -1,6 +1,7 @@
 package;
 
 import haxe.io.Bytes;
+import hx.geom.Vector3D;
 import hx.light.CloudQuality3D;
 import hx.light.Environment3D;
 import hx.light.Sky3D;
@@ -13,8 +14,63 @@ class SampleSky {
 	public static inline var PROCEDURAL_ZENITH:Int = 0x1d4f95;
 	public static inline var PROCEDURAL_HORIZON:Int = 0xa9c9ea;
 	public static inline var PROCEDURAL_GROUND:Int = 0x263041;
-	public static var labels:Array<String> = ["关闭天空","渐变天空","六面天空","程序化天空","双天空混合"];
-	public static var keys:Array<String> = ["off","gradient","cube","procedural","blend"];
+	public static inline var NIGHT_ZENITH:Int = 0x081026;
+	public static inline var NIGHT_HORIZON:Int = 0x17264a;
+	public static inline var NIGHT_GROUND:Int = 0x070b14;
+	public static inline var SUNSET_ZENITH:Int = 0x27345e;
+	public static inline var SUNSET_HORIZON:Int = 0xe38d4f;
+	public static inline var SUNSET_GROUND:Int = 0x1c1a24;
+	public static inline var DAY_ZENITH:Int = 0x2a6cc2;
+	public static inline var DAY_HORIZON:Int = 0xbdd9f5;
+	public static inline var DAY_GROUND:Int = 0x32465c;
+	public static inline var NO_SUN_HEIGHT:Int = -999;
+	public static var labels:Array<String> = ["关闭天空","渐变天空","六面天空","程序化天空","双天空混合","夜空","日落","白天"];
+	public static var keys:Array<String> = ["off","gradient","cube","procedural","blend","night","sunset","day"];
+
+	/** 程序化类模式：procedural 与三个 P2 预设共用同一套程序化天空路径。 */
+	public static inline function isProcedural(mode:String):Bool {
+		return mode == "procedural" || mode == "night" || mode == "sunset" || mode == "day";
+	}
+
+	public static inline function isExtendedMode(mode:String):Bool {
+		return isProcedural(mode) || mode == "blend";
+	}
+
+	/** 可随 skyRotationY 旋转的示例天空：六面盒、程序化、混合与 P2 预设。 */
+	public static inline function isRotatable(mode:String):Bool {
+		return isExtendedMode(mode) || mode == "cube";
+	}
+
+	public static inline function modeStars(mode:String):Bool {
+		return mode == "night";
+	}
+
+	public static inline function modeAtmosphere(mode:String):Bool {
+		return mode == "night" || mode == "sunset" || mode == "day";
+	}
+
+	public static function modeSunPreset(mode:String):String {
+		return switch (mode) {
+			case "night": "off";
+			case "sunset": "dusk";
+			case "day": "noon";
+			case "procedural", "blend": "dusk";
+			default: "off";
+		};
+	}
+
+	public static function modeMoonPreset(mode:String):String {
+		return mode == "night" || mode == "procedural" || mode == "blend" ? "night" : "off";
+	}
+
+	public static function modeSunHeight(mode:String):Int {
+		return switch (mode) {
+			case "night": -20;
+			case "sunset": 10;
+			case "day": 25;
+			default: NO_SUN_HEIGHT;
+		};
+	}
 
 	public static function create():CubeTexture3D {
 		return new CubeTexture3D(face(0), face(1), face(2), face(3), face(4), face(5), true);
@@ -27,23 +83,25 @@ class SampleSky {
 
 	/** 示例共用的天空配置：保留原有渐变/六面路径，仅在启用扩展时创建 Sky3D。 */
 	public static function applySky(env:Environment3D, skyMode:String, mixPercent:Int, clouds:String, sunPreset:String, moonPreset:String,
-			yaw:Float, primary:CubeTexture3D, secondary:CubeTexture3D):Void {
+			yaw:Float, primary:CubeTexture3D, secondary:CubeTexture3D,
+			stars:Bool = false, atmosphere:Bool = false, starDensity:Int = 55, sunHeight:Int = NO_SUN_HEIGHT):Void {
 		var previous:Sky3D = env.sky;
 		var offsetX:Float = previous != null ? previous.cloudOffsetX : 0;
 		var offsetY:Float = previous != null ? previous.cloudOffsetY : 0;
+		var oldPhase:Float = previous != null ? previous.starPhase : 0;
 		env.skyRotationY = yaw;
 		env.skyCube = null;
 		env.skyTexture = null;
 		env.sky = null;
 		env.skyEnabled = skyMode != "off";
 		if (skyMode == "off") return;
+		var useProcedural:Bool = isProcedural(skyMode);
 		var useCube:Bool = skyMode == "cube" || skyMode == "blend";
-		var useProcedural:Bool = skyMode == "procedural";
 		var mix:Float = mixPercent < 0 ? 0 : mixPercent > 100 ? 1 : mixPercent / 100;
 		var blend:Bool = skyMode == "blend" && mix > 0;
 		var cq:CloudQuality3D = clouds == "low" ? LOW : clouds == "high" ? HIGH : OFF;
 		if (useCube && primary != null) env.skyCube = primary;
-		var needExtended:Bool = useProcedural || blend || cq != OFF || sunPreset != "off" || moonPreset != "off";
+		var needExtended:Bool = useProcedural || blend || cq != OFF || sunPreset != "off" || moonPreset != "off" || stars || atmosphere;
 		if (!needExtended) return;
 		var sky:Sky3D = new Sky3D();
 		sky.procedural = useProcedural;
@@ -53,33 +111,125 @@ class SampleSky {
 		sky.cloudSoftness = 0.28;
 		sky.cloudOffsetX = offsetX;
 		sky.cloudOffsetY = offsetY;
+		sky.stars = stars;
+		sky.starIntensity = 1.0;
+		sky.starDensity = Math.max(0, Math.min(100, starDensity)) / 100;
+		sky.starPhase = oldPhase;
+		sky.starTwinkle = stars ? 0.25 : 0.0;
+		sky.atmosphere = atmosphere;
+		sky.atmosphereIntensity = 1.0;
+		sky.atmosphereHaze = skyMode == "sunset" ? 0.42 : skyMode == "night" ? 0.30 : 0.34;
+		sky.atmosphereForward = skyMode == "sunset" ? 0.88 : 0.68;
 		if (blend) {
 			if (secondary != null) sky.secondCube = secondary;
 			sky.blend = mix;
 		}
-		switch (sunPreset) {
-			case "follow":
-				sky.sunVisible = true;
-				sky.sunFollowMainLight = true;
-				sky.sunColor = 0xfff1d0;
-				sky.sunRadius = 2.2;
-				sky.sunGlow = 1.0;
-			case "noon":
-				sky.sunVisible = true;
-				sky.sunFollowMainLight = false;
-				sky.sunDirection.setTo(0.05, 0.20, -1.0);
-				sky.sunColor = 0xfff6e2;
-				sky.sunRadius = 2.0;
-				sky.sunGlow = 0.9;
-			case "dusk":
-				sky.sunVisible = true;
-				sky.sunFollowMainLight = false;
-				sky.sunDirection.setTo(0.42, 0.19, -1.0);
-				sky.sunColor = 0xffa85a;
-				sky.sunRadius = 2.6;
-				sky.sunGlow = 1.25;
-			default:
+		var showSun:Bool = sunPreset == "follow" || sunPreset == "noon" || sunPreset == "dusk";
+		var baseX:Float = 0, baseY:Float = 0, baseZ:Float = 0;
+		var hasBase:Bool = false;
+		var followMain:Bool = false;
+		if (sunPreset == "follow") {
+			followMain = true;
+			if (env.sun != null && env.sun.direction != null) {
+				var d:Vector3D = env.sun.direction;
+				baseX = -d.x;
+				baseY = -d.y;
+				baseZ = -d.z;
+				hasBase = true;
+			}
+		} else if (sunPreset == "noon") {
+			baseX = 0.05;
+			baseY = 0.20;
+			baseZ = -1.0;
+			hasBase = true;
+		} else if (sunPreset == "dusk") {
+			baseX = 0.42;
+			baseY = 0.19;
+			baseZ = -1.0;
+			hasBase = true;
+		} else if (skyMode == "night") {
+			baseX = -0.25;
+			baseY = -0.35;
+			baseZ = -1.0;
+			hasBase = true;
+		} else if (skyMode == "sunset") {
+			baseX = 0.42;
+			baseY = 0.19;
+			baseZ = -1.0;
+			hasBase = true;
+		} else if (skyMode == "day") {
+			baseX = 0.05;
+			baseY = 0.50;
+			baseZ = -1.0;
+			hasBase = true;
+		} else if (useProcedural && sunPreset == "off") {
+			followMain = true;
+			if (env.sun != null && env.sun.direction != null) {
+				var d:Vector3D = env.sun.direction;
+				baseX = -d.x;
+				baseY = -d.y;
+				baseZ = -d.z;
+				hasBase = true;
+			}
 		}
+		var adjustHeight:Bool = useProcedural && sunHeight != NO_SUN_HEIGHT && hasBase;
+		if (showSun) {
+			switch (sunPreset) {
+				case "follow":
+					sky.sunColor = 0xfff1d0;
+					sky.sunRadius = 2.2;
+					sky.sunGlow = 1.0;
+				case "noon":
+					sky.sunColor = 0xfff6e2;
+					sky.sunRadius = 2.0;
+					sky.sunGlow = 0.9;
+				default:
+					sky.sunColor = 0xffa85a;
+					sky.sunRadius = 2.6;
+					sky.sunGlow = 1.25;
+			}
+		}
+		if (adjustHeight) {
+			var elevation:Float = Math.max(-90, Math.min(90, sunHeight)) * Math.PI / 180;
+			var horizontal:Float = Math.sqrt(baseX * baseX + baseZ * baseZ);
+			var hx:Float = horizontal > 0.0001 ? baseX / horizontal : 0.0;
+			var hz:Float = horizontal > 0.0001 ? baseZ / horizontal : -1.0;
+			var ce:Float = Math.cos(elevation);
+			sky.sunFollowMainLight = false;
+			sky.sunDirection.setTo(hx * ce, Math.sin(elevation), hz * ce);
+			sky.sunVisible = showSun;
+		} else if (showSun) {
+			switch (sunPreset) {
+				case "follow":
+					sky.sunVisible = true;
+					sky.sunFollowMainLight = true;
+					sky.sunColor = 0xfff1d0;
+					sky.sunRadius = 2.2;
+					sky.sunGlow = 1.0;
+				case "noon":
+					sky.sunVisible = true;
+					sky.sunFollowMainLight = false;
+					sky.sunDirection.setTo(0.05, 0.20, -1.0);
+					sky.sunColor = 0xfff6e2;
+					sky.sunRadius = 2.0;
+					sky.sunGlow = 0.9;
+				default:
+					sky.sunVisible = true;
+					sky.sunFollowMainLight = false;
+					sky.sunDirection.setTo(0.42, 0.19, -1.0);
+					sky.sunColor = 0xffa85a;
+					sky.sunRadius = 2.6;
+					sky.sunGlow = 1.25;
+			}
+		} else if (skyMode == "night" || skyMode == "sunset" || skyMode == "day") {
+			if (hasBase) {
+				var inv:Float = 1 / Math.sqrt(baseX * baseX + baseY * baseY + baseZ * baseZ);
+				sky.sunFollowMainLight = false;
+				sky.sunDirection.setTo(baseX * inv, baseY * inv, baseZ * inv);
+			}
+			sky.sunVisible = false;
+		}
+		if (adjustHeight && !showSun) sky.sunVisible = false;
 		switch (moonPreset) {
 			case "night":
 				sky.moonVisible = true;
@@ -97,20 +247,39 @@ class SampleSky {
 			default:
 		}
 		if (useProcedural) {
-			env.skyColor = PROCEDURAL_ZENITH;
-			env.horizonColor = PROCEDURAL_HORIZON;
-			sky.groundColor = PROCEDURAL_GROUND;
+			if (skyMode == "night") {
+				env.skyColor = NIGHT_ZENITH;
+				env.horizonColor = NIGHT_HORIZON;
+				sky.groundColor = NIGHT_GROUND;
+			} else if (skyMode == "sunset") {
+				env.skyColor = SUNSET_ZENITH;
+				env.horizonColor = SUNSET_HORIZON;
+				sky.groundColor = SUNSET_GROUND;
+			} else if (skyMode == "day") {
+				env.skyColor = DAY_ZENITH;
+				env.horizonColor = DAY_HORIZON;
+				sky.groundColor = DAY_GROUND;
+			} else {
+				env.skyColor = PROCEDURAL_ZENITH;
+				env.horizonColor = PROCEDURAL_HORIZON;
+				sky.groundColor = PROCEDURAL_GROUND;
+			}
 		}
 		env.sky = sky;
 	}
 
-	/** 由示例按帧推进云偏移；引擎不内置时间或天气逻辑。 */
+	/** 由示例按帧推进云偏移与有界星空相位；引擎不内置时间或天气逻辑。 */
 	public static function animateSky(env:Environment3D, dt:Float):Void {
 		if (env == null || env.sky == null) return;
 		var sky:Sky3D = env.sky;
-		if (sky.clouds == OFF) return;
-		sky.cloudOffsetX += dt * 0.018;
-		sky.cloudOffsetY += dt * 0.006;
+		if (sky.clouds != OFF) {
+			sky.cloudOffsetX += dt * 0.018;
+			sky.cloudOffsetY += dt * 0.006;
+		}
+		if (sky.stars) {
+			sky.starPhase += dt * 0.11;
+			sky.starPhase -= Math.floor(sky.starPhase);
+		}
 	}
 
 	private static function secondFace(index:Int):Texture3D {

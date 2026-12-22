@@ -18,6 +18,7 @@ class Panel {
 	private var _length:Int = 0;
 	private var _chart:CanvasElement;
 	private var _last:RenderStats3D;
+	private var _case:CaseConfig;
 	private var _ui:Int = 0;
 	private var _created:Int = 0;
 	private var _released:Int = 0;
@@ -53,7 +54,7 @@ class Panel {
 		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO","驻留顶点","硬件 / 回退实例",
 			"索引检测 / 跳过物件","索引重建 / 更新叶块","降档物件 / 减少三角形","姿态计算 / 复用 / 跳过"]);
 		rows("buffers", ["顶点缓冲 / 纹理数量","顶点缓冲 MiB","纹理含多级贴图 MiB","效果目标 MiB","顶点上传 KiB/帧","纹理上传 KiB/帧","索引 / 实例 KiB","两类上传 B/帧"]);
-		rows("qualityPanel", ["请求 / 实际档位","实际阴影 / 局部光","泛光 / 实例路径","GPU 计时状态","设备推荐档","纹理槽 / 顶点 uniform","纹理上限 / 阴影上限","VAO / 实例化 / 32 位索引","能力探测","天空模式 / 混合 / 云档","天空采样估算 / 日月 / 降级"]);
+		rows("qualityPanel", ["请求 / 实际档位","实际阴影 / 局部光","泛光 / 实例路径","GPU 计时状态","设备推荐档","纹理槽 / 顶点 uniform","纹理上限 / 阴影上限","VAO / 实例化 / 32 位索引","能力探测","天空模式 / 混合 / 云档","天空采样估算 / 日月 / 降级","实际星空 / 大气档"]);
 		scaleView();
 		Browser.window.addEventListener("resize", onResize);
 	}
@@ -89,6 +90,7 @@ class Panel {
 		_lastGpu = -1;
 		_created = _released = _reuploads = _evicted = 0;
 		_budget = config.budget;
+		_case = config;
 		_route = "";
 		text("caseName", Cases.label(config));
 	}
@@ -104,6 +106,7 @@ class Panel {
 
 	public function push(world:BenchmarkWorld, p:RenderProfile3D, ui:Int, animation:Float):Void {
 		_last = world.scene.stats;
+		_case = world.config;
 		_ui = ui;
 		var row:Array<Float> = _rows[_next];
 		row[0] = p.frameMs;
@@ -205,6 +208,9 @@ class Panel {
 		text("qualityPanel9", skyMode + " / " + (s.skyBlend > 0 ? fmt(s.skyBlend, 2) : "单层") + " / 云 " + cloudName(Std.string(s.skyClouds)));
 		text("qualityPanel10", (s.skyMode == null ? "—" : s.skyTextureReads + " 次/像素（估算）") + " / " + (s.skySun ? "日" : "无日") + (s.skyMoon ? "月" : "无月")
 			+ (s.skyWarning != null ? " · " + s.skyWarning : ""));
+		if (s.skyMode == null || _case == null) text("qualityPanel11", "—");
+		else text("qualityPanel11", "星 " + (Cases.stars(_case) ? "开" : "关") + "→" + featureName(s.skyStars)
+			+ " / 大气 " + (Cases.atmosphere(_case) ? "开" : "关") + "→" + featureName(s.skyAtmosphere));
 		text("routeStage", _route + (_budget < 0 ? " · 原有策略" : " · 预算 " + _budget + " MiB"));
 		text("activeBytes", mib(s.activeBytes) + " MiB");
 		text("idleBytes", mib(s.idleBytes) + " MiB");
@@ -236,6 +242,15 @@ class Panel {
 			case "cubeBlend": "双六面混合";
 			case "panoramaBlend": "双全景混合";
 			default: value;
+		};
+	}
+
+	private static function featureName(value:String):String {
+		return switch (value) {
+			case "low": "低";
+			case "high": "高";
+			case "off": "关";
+			default: "—";
 		};
 	}
 

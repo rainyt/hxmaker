@@ -123,7 +123,31 @@ scene.requestRender();
 - **太阳与月亮**：均由 `visible` 独立开关；方向为从世界原点指向天体的世界空间单位向量，不随 `skyRotationY` 旋转。设置 `sunFollowMainLight` / `moonFollowMainLight` 为真时取 `env.sun.direction` 的反向。方向为零向量或含非有限值时该天体不绘制，不会产生 NaN；颜色、半径和光晕会做范围限制。
 - **动态云层**：`sky.clouds` 为 `off`、`low` 或 `high`，`cloudScale`、`cloudCoverage`（0..1，0 无云，越大云越多，默认 0.48）、`cloudSoftness`（默认 0.28）与 `cloudOffsetX/Y` 控制尺度、云量、柔和度和风向偏移。云使用单遍解析二维噪声平面投影：低档 2 层、高档 3 层并做权重归一化，同一覆盖值在低/高云下云量一致；散列不使用三角函数且中间值保持有界，适合 mediump 精度，避免大常数在低精度下失去小数。云不生成纹理、不使用体积步进；无云档请求、当前档被画质关闭或无提交时不产生云计算。
 - **画质约束**：按 `SceneQuality3D` 的生效档位限制，低档关闭云，中档至多低档，高档或默认档尊重请求，自动档按设备推荐档；引擎不修改调用方 `Sky3D` 或 `Environment3D`。
-- **统计与降级**：`scene.stats.skyMode`（`gradient`、`procedural`、`cube`、`panorama`、`cubeBlend`、`panoramaBlend` 或关闭时为 null）、`skyBlend`、`skyClouds`、`skyTextureReads`、`skySun`、`skyMoon`、`skyWarning` 记录实际结果；`skyTextureReads` 是着色器每像素纹理采样估算（单层 1、双纹理 2、程序化/渐变 0），不是硬件实际采样次数，也不含云函数内部噪声计算。关闭、未提交或重置时清零。扩展着色器按有限功能位缓存并按实际使用声明 uniform，索引与泛光程序分离：无纹理且无云的渐变/程序化不声明旋转参数；打包后最坏情况约 16 个片元向量（细节以驱动与真实设备为准）。失败时回退基础天空并缓存原因，切换天空配置、实际选中纹理或第二张纹理后重试；关闭天空或错误恢复后释放错误/失败缓存对纹理的强引用。多槽 Cubemap/全景独立绑定并恢复各槽位的二维与立方体绑定、原始 `activeTexture`；上传失败恢复原绑定并清除对应绑定缓存，且不登记驻留统计。
-- **边界与限制**：混合仅支持同类纹理；程序化天空不叠加环境贴图；没有体积云、真实大气散射、云阴影或从天空纹理计算的 IBL（6.2 后续）。示例驱动云偏移，引擎本身不包含时间、天气或日历逻辑。
+- **统计与降级**：`scene.stats.skyMode`（`gradient`、`procedural`、`cube`、`panorama`、`cubeBlend`、`panoramaBlend` 或关闭时为 null）、`skyBlend`、`skyClouds`、`skyTextureReads`、`skySun`、`skyMoon`、`skyStars`、`skyAtmosphere`、`skyWarning` 记录实际结果；`skyTextureReads` 是着色器每像素纹理采样估算（单层 1、双纹理 2、程序化/渐变 0），不是硬件实际采样次数，也不含云/星空函数内部散列计算。关闭、未提交或重置时清零。扩展着色器按有限功能位缓存并按实际使用声明 uniform，索引与泛光程序分离：无纹理且无云的渐变/程序化不声明旋转参数；P2 只增加程序化天空变体位并避开旧位；打包后最坏情况不超过 16 个片元向量（细节以驱动与真实设备为准）。失败时缓存原因：P2 变体优先尝试同基础天空的 P1 变体，仍失败再回退基础天空；切换天空配置、实际选中纹理、第二张纹理或设备恢复后重试/清理；关闭天空或错误恢复后释放错误/失败缓存对纹理的强引用。多槽 Cubemap/全景独立绑定并恢复各槽位的二维与立方体绑定、原始 `activeTexture`；上传失败恢复原绑定并清除对应绑定缓存，且不登记驻留统计。
+- **边界与限制**：混合仅支持同类纹理；程序化天空不叠加环境贴图；P2 为可控星空与有界美术近似大气（不是物理散射模拟），没有体积云、云阴影或从天空纹理计算的 IBL（P3 体积云、6.2 IBL/反射后续）。示例驱动云偏移与星相位，引擎本身不包含时间、天气或日历逻辑。
 
 示例入口：[程序化天空与高云](http://127.0.0.1:8766/?case=sky&sky=procedural&clouds=high)、[双六面混合 50%](http://127.0.0.1:8766/?case=sky&sky=blend&mix=50)、[天空对照套件](http://127.0.0.1:8766/?case=sky&scope=sky)；直绘示例支持 `?sky=procedural&clouds=high`、`?sky=blend&mix=50` 与 `sun=follow|noon|dusk|off`、`moon=night|follow|off`。程序化/混合未显式指定日月时示例默认使用朝前可见的 `dusk` 与 `night` 预设；`follow` 保持真实主光反向跟随。直绘按钮自动开启的日月在切回原渐变/六面/关闭时会取消，URL 显式指定的预设保留。旧 `sky=gradient|cube|off` 默认仍不叠加日月和云，保留原有场景。另可在混合页使用 `mix=33` 等任意 0..100 权重。以上界面、着色器兼容性、实际帧耗时和移动端表现均待人工在浏览器与真机验证。
+
+### 可控星空与轻量大气近似（6.1 P2）
+
+星空与大气仅在 `sky.procedural = true` 时生效，默认关闭；非程序化天空的请求会被忽略并在 `skyWarning` 说明。两者共享现有单次全屏三角形提交和深度检测，不新增离屏目标或 DrawCall；关闭新效果时沿用 P1 路径及成本，不执行对应分支。
+
+```haxe
+var sky:Sky3D = env.sky;
+sky.stars = true;                    // 默认 false；强度或密度为 0 时不启用星空 shader
+sky.starIntensity = 1.0;             // 0..4
+sky.starDensity = 0.55;              // 0..1；0 禁用
+sky.starPhase = 0.25;                // 周期 0..1，由调用方推进
+sky.starTwinkle = 0.25;              // 0..1 闪烁幅度
+sky.atmosphere = true;               // 默认 false；强度为 0 时不启用大气 shader
+sky.atmosphereIntensity = 1.0;       // 0..1
+sky.atmosphereHaze = 0.35;           // 0..1，雾霾/地平线暖带
+sky.atmosphereForward = 0.65;        // 0..1，Mie 风格前向光晕
+```
+
+- **星空**：以相机世界射线为锚点，相机平移不产生星点漂移；方位角按 `env.skyRotationY` 旋转。使用有界立体投影 `rayRot.xz / (1 + rayRot.y)` 与稳定低成本散列生成单元星点，避免经线缝、极点奇点、条纹网格和每像素高频 `sin`；含数量阈值、亮度和色温变化、平滑上下沿、低档 2 层/高档 3 层，下半球与地平线渐隐。星点位置由独立散列混合确定，不随密度阈值形成横向窄带，密度或相位变化时既有星位不跳。地平线与白昼/晨昏光照会抑制星点，日月盘和云层会遮挡星空；不修改环境或灯光原值。`starPhase`、`starTwinkle` 由调用方提供并保持有界，示例每帧小幅推进相位。
+- **大气近似**：按太阳高度、视线高度、太阳与视线夹角给出天空色近似；包含 Rayleigh 风格的蓝天渐变、低空暖色日落带、Mie 风格前向光晕和低于地平线平滑衰减，并回落到地面色。前向光晕随太阳高度平滑衰减，太阳深处地平线下时趋近于零，避免夜景出现持续亮斑。它是低成本美术近似，不做体积步进、数值积分或逐像素循环。太阳方向复用 `sunFollowMainLight` 反推主光或 `sunDirection`；即使 `sunVisible = false` 也可驱动大气，与显示日轮解耦；P2 下日轮及其光晕在地平线以下隐藏，关闭日轮仍可保留散射；P1 旧外观不变。无效/零向量会安全回退并记录警告，`pow` 底数保持正数，避免除零、反向 `smoothstep` 和 mediump 溢出。
+- **画质约束**：按 `SceneQuality3D` 生效档位限制。低档回退 P1（正常画质策略关闭星空和大气，实际档位记录为 `off`，与请求差异保留在面板/报告/签名中，不设置降级警告，因此正常质量对照不会被丢弃）；中档使用低成本变体（星空 2 层、大气简化渐变/前向项），高档及默认档尊重请求，自动档遵循设备推荐有效档；强度/密度为 0 时不走对应 shader。只有实际着色器失败、缺少有效方向等异常才记录警告。示例可在 `?quality=low|medium|high|auto` 组合下观察档位，实际档位写入统计。
+- **开销与回退**：只在程序化基础天空上增加有限功能位变体，不使用每帧对象/字符串拼接或额外 draw。P2 变体编译或绘制失败时缓存原因，优先回退可用 P1 变体，仍失败再回退基础天空；切换配置、纹理或设备恢复后清理，GL 状态照常恢复。关闭或重置后实际星空/大气档位归零，不保留视觉效果。`scene.stats.skyStars`、`skyAtmosphere` 为 `off|low|high`，`skyTextureReads` 仍按基础天空模式计算（程序化 0）。
+- **示例入口**：性能实验室支持 `?case=sky&sky=night`（默认可见星空、夜空渐变与月亮）、`?case=sky&sky=sunset`（默认可见低角度太阳、暖色日落与散射）、`?case=sky&sky=day`，可组合 `stars=on|off`、`atmosphere=on|off`、`clouds=off|low|high`、`starDensity=0..100`、`sunHeight=-90..90` 与 `quality`；固定 P2 对照为 `?case=sky&scope=atmosphere`（6 项：夜景星空关/开、日落大气关/开、白天大气关/开，保持相同色板、日月、相机与前景）。直绘支持 `?sky=night|sunset|day` 及同类 `stars`、`atmosphere`、`starDensity`、`sunHeight`、`clouds`、`quality` 参数，按钮循环 8 种天空模式；URL 显式值保留，自动日月/星空/大气/太阳高度随模式切换。非天空配置相同时示例复用场景、镜头与动画，星空密度与混合滑块走现有对象快路径，采样准备仍重置到固定初始状态。
+- **待验证与后续**：以上仅完成 Haxe 编译与静态检查；真实 WebGL1/WebGL2、移动端和小游戏上的 GLSL ES 1.00 编译、mediump 精度、视觉质量、实际耗时、显存和上下文恢复均待人工验证。P3 体积云、云阴影及 6.2 基于天空纹理的 IBL/反射尚未实现。

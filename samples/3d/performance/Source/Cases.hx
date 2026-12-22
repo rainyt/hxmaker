@@ -28,7 +28,8 @@ class Cases {
 	public static inline function sky(c:CaseConfig):String {
 		if (c == null) return "gradient";
 		var value:String = c.sky;
-		return value == "off" || value == "gradient" || value == "cube" || value == "procedural" || value == "blend" ? value : "gradient";
+		return value == "off" || value == "gradient" || value == "cube" || value == "procedural" || value == "blend"
+			|| value == "night" || value == "sunset" || value == "day" ? value : "gradient";
 	}
 
 	public static inline function mix(c:CaseConfig):Int {
@@ -59,11 +60,51 @@ class Cases {
 		return value == "night" || value == "follow" ? value : "off";
 	}
 
+	public static inline function stars(c:CaseConfig):Bool {
+		if (c == null) return false;
+		var value:Dynamic = Reflect.field(c, "stars");
+		return value == true;
+	}
+
+	public static inline function atmosphere(c:CaseConfig):Bool {
+		if (c == null) return false;
+		var value:Dynamic = Reflect.field(c, "atmosphere");
+		return value == true;
+	}
+
+	public static inline function starDensity(c:CaseConfig):Int {
+		if (c == null) return 55;
+		var value:Dynamic = Reflect.field(c, "starDensity");
+		if (value == null) return 55;
+		var number:Float = Std.parseFloat(Std.string(value));
+		if (!Math.isFinite(number)) return 55;
+		var result:Int = Std.int(number);
+		return result < 0 ? 0 : result > 100 ? 100 : result;
+	}
+
+	public static inline function sunHeight(c:CaseConfig):Int {
+		if (c == null) return SampleSky.NO_SUN_HEIGHT;
+		var value:Dynamic = Reflect.field(c, "sunHeight");
+		if (value == null) return SampleSky.NO_SUN_HEIGHT;
+		var number:Float = Std.parseFloat(Std.string(value));
+		if (!Math.isFinite(number)) return SampleSky.NO_SUN_HEIGHT;
+		var result:Int = Std.int(number);
+		if (result == SampleSky.NO_SUN_HEIGHT) return result;
+		return result < -90 ? -90 : result > 90 ? 90 : result;
+	}
+
 	public static inline function skyExtended(c:CaseConfig):Bool {
 		if (c == null) return false;
 		var mode:String = sky(c);
-		return mode == "procedural" || mode == "blend"
+		return SampleSky.isExtendedMode(mode)
 			|| clouds(c) != "off" || sunPreset(c) != "off" || moonPreset(c) != "off";
+	}
+
+	public static inline function skyP2(c:CaseConfig):Bool {
+		if (c == null) return false;
+		var mode:String = sky(c);
+		return mode == "night" || mode == "sunset" || mode == "day"
+			|| stars(c) || atmosphere(c) || starDensity(c) != 55 || sunHeight(c) != SampleSky.NO_SUN_HEIGHT;
 	}
 
 	public static inline function label(c:CaseConfig):String {
@@ -88,7 +129,8 @@ class Cases {
 			indexed:true, count:count == 0 ? defaults[kinds.indexOf(kind)] : count, batch:"multi", skin:"gpu",
 			shadow:actor(kind) && lit ? 512 : 0, animation:kind != "sky" && kind != "zones" && kind != "crops" && kind != "empty" && kind != "boxes" && kind != "spheres",
 			lighting:lit, bloom:false, gpuTimer:true, quality:"default", lights:1,
-			mix:0, clouds:"off", sunPreset:"off", moonPreset:"off"};
+			mix:0, clouds:"off", sunPreset:"off", moonPreset:"off",
+			stars:false, atmosphere:false, starDensity:55, sunHeight:SampleSky.NO_SUN_HEIGHT};
 	}
 
 
@@ -117,6 +159,49 @@ class Cases {
 			c.moonPreset = "night";
 			c.clouds = cloudLevel;
 			result.push(c);
+		}
+		for (c in result) c.gpuTimer = gpuTimer;
+		return result;
+	}
+
+	/** P2 固定对照：相同视角与前景，分别比较夜景星空关/开、日落大气关/开、白天大气关/开。 */
+	public static function atmosphereSuite(gpuTimer:Bool):Array<CaseConfig> {
+		var result:Array<CaseConfig> = [];
+		for (enabled in [false, true]) {
+			var night:CaseConfig = preset("sky");
+			night.sky = "night";
+			night.sunPreset = "off";
+			night.moonPreset = "night";
+			night.stars = enabled;
+			night.atmosphere = true;
+			night.starDensity = 70;
+			night.sunHeight = -20;
+			night.clouds = "off";
+			result.push(night);
+		}
+		for (enabled in [false, true]) {
+			var sunset:CaseConfig = preset("sky");
+			sunset.sky = "sunset";
+			sunset.sunPreset = "dusk";
+			sunset.moonPreset = "off";
+			sunset.stars = false;
+			sunset.atmosphere = enabled;
+			sunset.starDensity = 55;
+			sunset.sunHeight = 10;
+			sunset.clouds = "off";
+			result.push(sunset);
+		}
+		for (enabled in [false, true]) {
+			var day:CaseConfig = preset("sky");
+			day.sky = "day";
+			day.sunPreset = "noon";
+			day.moonPreset = "off";
+			day.stars = false;
+			day.atmosphere = enabled;
+			day.starDensity = 55;
+			day.sunHeight = 25;
+			day.clouds = "off";
+			result.push(day);
 		}
 		for (c in result) c.gpuTimer = gpuTimer;
 		return result;

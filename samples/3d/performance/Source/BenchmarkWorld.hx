@@ -233,7 +233,7 @@ class BenchmarkWorld {
 			}
 		}
 		SampleSky.applySky(env, skyMode, Cases.mix(value), Cases.clouds(value), Cases.sunPreset(value), Cases.moonPreset(value),
-			value.yaw, primary, secondary);
+			value.yaw, primary, secondary, Cases.stars(value), Cases.atmosphere(value), Cases.starDensity(value), Cases.sunHeight(value));
 	}
 
 	/** 只更新天空参数，不重建场景和前景，也不重置镜头；适用于存在环境的非天空场景。 */
@@ -261,6 +261,19 @@ class BenchmarkWorld {
 		}
 		sky.blend = mix / 100;
 		config.mix = mix;
+		scene.requestRender();
+		return true;
+	}
+
+	/** 星密度滑块高频路径：只更新现有 Sky3D.starDensity，避免重建场景或创建 Sky3D。 */
+	public function updateSkyStarDensity(densityPercent:Int):Bool {
+		if (scene.environment == null || config == null) return false;
+		var env:Environment3D = scene.environment;
+		var sky:Sky3D = env.sky;
+		if (sky == null) return false;
+		var density:Int = densityPercent < 0 ? 0 : densityPercent > 100 ? 100 : densityPercent;
+		sky.starDensity = density / 100;
+		config.starDensity = density;
 		scene.requestRender();
 		return true;
 	}

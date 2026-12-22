@@ -18,6 +18,8 @@ class Environment3D {
 	public var skyTexture:Texture3D;
 	/** 六面立方体贴图优先于全景和渐变背景。 */
 	public var skyCube:CubeTexture3D;
+	/** 可选高级天空参数，默认 null 完全沿用渐变、全景和六面天空盒的原有路径。 */
+	public var sky:Sky3D;
 	/** 天空绕世界 Y 轴的旋转角度，单位为度。 */
 	public var skyRotationY:Float = 0;
 	public var skyExposure:Float = 1;

@@ -1,5 +1,6 @@
 package hx.render3d;
 
+import hx.light.CloudQuality3D;
 import hx.render3d.QualityTier3D;
 import hx.render3d.GpuTimerState3D;
 
@@ -92,9 +93,32 @@ class RenderStats3D {
 	public var effectiveLocalLights(default, null):Int = 0;
 	public var effectiveBloom(default, null):Bool = false;
 	public var gpuTimerState(default, null):GpuTimerState3D = UNCOMPILED;
+	/** 实际天空模式，关闭或未提交时为 null。 */
+	public var skyMode(default, null):String;
+	/** 实际双天空混合权重，单层或未混合为 0。 */
+	public var skyBlend(default, null):Float = 0;
+	/** 实际生效的云层档位，关闭或未提交为 off。 */
+	public var skyClouds(default, null):CloudQuality3D = OFF;
+	/** 天空着色器每像素纹理采样估算，不是硬件实际采样次数。 */
+	public var skyTextureReads(default, null):Int = 0;
+	/** 实际启用的太阳与月亮。 */
+	public var skySun(default, null):Bool = false;
+	public var skyMoon(default, null):Bool = false;
+	/** 天空降级或回退原因。 */
+	public var skyWarning(default, null):String;
 
 	@:noCompletion public inline function recordDevice(value:DeviceCapabilities3D):Void {
 		device = value;
+	}
+
+	@:noCompletion public inline function recordSky(mode:String, blend:Float, clouds:CloudQuality3D, textureReads:Int, sun:Bool, moon:Bool, warning:String):Void {
+		skyMode = mode;
+		skyBlend = blend;
+		skyClouds = clouds;
+		skyTextureReads = textureReads;
+		skySun = sun;
+		skyMoon = moon;
+		skyWarning = warning;
 	}
 
 	@:noCompletion public inline function recordQuality(requested:String, effective:QualityTier3D, shadows:Bool,
@@ -153,5 +177,11 @@ class RenderStats3D {
 		effectiveShadowSize = effectiveLocalLights = 0;
 		effectiveBloom = false;
 		gpuTimerState = UNCOMPILED;
+		skyMode = null;
+		skyBlend = 0;
+		skyClouds = OFF;
+		skyTextureReads = 0;
+		skySun = skyMoon = false;
+		skyWarning = null;
 	}
 }

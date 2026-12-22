@@ -107,6 +107,15 @@ class RenderStats3D {
 	/** 实际星空/大气档位：无天空提交为 null，天空提交时为 off、low 或 high。 */
 	public var skyStars(default, null):String;
 	public var skyAtmosphere(default, null):String;
+	/** 实际体积云档位：无天空提交为 null，天空提交时为 off、low 或 high。 */
+	public var skyVolume(default, null):String;
+	/** 体积云着色器每像素步数预算：0、4 或 8。 */
+	public var skyVolumeSteps(default, null):Int = 0;
+	/** 体积云每像素纹理采样估算上限：每步 1 次（低 4 / 高 8），非硬件实测。 */
+	public var skyVolumeReads(default, null):Int = 0;
+	/** 实际已提交受光云影及每受光像素额外采样估算上限（0/1）；无接收物/主光无效/无天空时为 false。 */
+	public var skyCloudShadow(default, null):Bool = false;
+	public var skyCloudShadowReads(default, null):Int = 0;
 	/** 天空降级或回退原因。 */
 	public var skyWarning(default, null):String;
 
@@ -115,7 +124,8 @@ class RenderStats3D {
 	}
 
 	@:noCompletion public inline function recordSky(mode:String, blend:Float, clouds:CloudQuality3D, textureReads:Int, sun:Bool, moon:Bool,
-			stars:String, atmosphere:String, warning:String):Void {
+			stars:String, atmosphere:String, warning:String, volume:String = "off", volumeSteps:Int = 0,
+			volumeReads:Int = 0, cloudShadow:Bool = false, cloudShadowReads:Int = 0):Void {
 		skyMode = mode;
 		skyBlend = blend;
 		skyClouds = clouds;
@@ -124,6 +134,11 @@ class RenderStats3D {
 		skyMoon = moon;
 		skyStars = stars;
 		skyAtmosphere = atmosphere;
+		skyVolume = volume;
+		skyVolumeSteps = volumeSteps;
+		skyVolumeReads = volumeReads;
+		skyCloudShadow = cloudShadow;
+		skyCloudShadowReads = cloudShadowReads;
 		skyWarning = warning;
 	}
 
@@ -189,6 +204,11 @@ class RenderStats3D {
 		skyTextureReads = 0;
 		skySun = skyMoon = false;
 		skyStars = skyAtmosphere = null;
+		skyVolume = null;
+		skyVolumeSteps = 0;
+		skyVolumeReads = 0;
+		skyCloudShadow = false;
+		skyCloudShadowReads = 0;
 		skyWarning = null;
 	}
 }

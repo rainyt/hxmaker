@@ -63,6 +63,12 @@ class Sky3D {
 	/** 0..1，控制 Mie 风格前向光晕比例。 */
 	public var atmosphereForward:Float = 0.65;
 
+	/**
+	 * P3 可选体积云配置，默认 null。仅 procedural=true 时生效且与 P1 解析云互斥；
+	 * 设置后由引擎按质量和纹理能力降级，时间与风偏移由调用方推进。
+	 */
+	public var volume:VolumeClouds3D;
+
 	/** 月亮独立开关、世界空间方向、颜色、角半径（度）与光晕强度。 */
 	public var moonVisible:Bool = false;
 	public var moonFollowMainLight:Bool = false;

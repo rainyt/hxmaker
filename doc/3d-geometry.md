@@ -60,3 +60,9 @@ for (chunk in chunks) scene.addChild(chunk);
 - `scene.stats.indexedDrawCalls`、`instancedDrawCalls` 仅统计主场景，两者可以重叠。阴影仍计入 `shadowDrawCalls`。
 - `hardwareInstances`、`fallbackInstances` 统计实际提交的实例数。可见和剔除数量按整个提交组包含的逻辑物件计数，不代表每个物件都逐一做了视锥测试。
 - 性能构建提供 `residentVertices`、`indexBytes`、`instanceBytes`、`indexUploadBytes`、`instanceUploadBytes`。驻留顶点按实际上传的几何缓冲计算，不随同一几何的实例数相乘。比较性能需同时查看 CPU、GPU、绘制次数、三角形数和显存，尤其注意大区块可能导致额外的离屏绘制。
+
+## 6.3 可选顶点色与第二套 UV
+
+`Geometry3D` 在原参数后追加 `colors` 和 `uvs1`。顶点色可传每顶点 3 或 4 项的线性浮点数，分量范围为 0～1。RGB 会补齐 alpha。第二套纹理坐标每顶点两项。GLB 导入支持 `COLOR_0` 的 VEC3、VEC4 和 `TEXCOORD_1` 的 VEC2，支持浮点或归一化无符号字节、短整型。
+
+静态合批和骨骼批处理按属性是否存在分组。镜像变换烘入静态网格时同步修正三角形绕序。使用顶点色或第二套 UV 才需要相应的 GPU 顶点流。详见[材质与合批说明](3d-lighting.md#顶点色和烘焙光照)。

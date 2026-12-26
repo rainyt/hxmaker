@@ -160,6 +160,7 @@ class GameStage extends Stage {
 			_scene.requestRender();
 		});
 		if (SafeWeb.query("normal") == "on") _robots.setNormalMap(SampleIBL.normalTexture(), 0.20);
+		_robots.applyStyle(SafeWeb.query("toon") == "on", SafeWeb.query("rim") == "on", SafeWeb.query("outline") == "on");
 		_scene.addChild(_robots);
 		_lighting = new LightingPanel(_scene);
 		_lighting.x = 24;
@@ -311,6 +312,7 @@ class GameStage extends Stage {
 				_lastDraws = stats.drawCalls;
 				_lastMeshes = stats.visibleMeshes;
 				_batchStats.data = _scene.environment == null ? '3D 绘制  ${_lastMeshes} → ${_lastDraws} 次    节省 ${stats.savedDrawCalls} 次' :
+					stats.outlineDrawCalls > 0 ? '主 ${_lastMain}  阴影 ${stats.shadowCached ? "复用" : Std.string(_lastShadow)}  描边 ${stats.outlineDrawCalls}  总计 ${_lastDraws}' :
 					'主场景 ${_lastMain}   阴影 ${stats.shadowCached ? "复用" : Std.string(_lastShadow)}   合计 ${_lastDraws} 次';
 			}
 			var skin:String = stats.lastError != null ? "渲染暂停" : stats.gpuSkinnedMeshes > 0 ? "GPU 蒙皮" :

@@ -104,6 +104,33 @@
 <label>IBL 镜面 <span id="iblSpecularValue">100%</span><input type="range" id="iblSpecular" min="0" max="200" step="5" value="100"></label>
 </div>
 </div>
+<div id="toonSettings" hidden>
+<div class="checks">
+<label><input type="checkbox" id="toon" checked>Toon 色阶</label>
+<label><input type="checkbox" id="rim" checked>Fresnel 边缘光</label>
+<label><input type="checkbox" id="outline" checked>外轮廓描边</label>
+</div>
+<div class="checks">
+<label><input type="checkbox" id="lightmap" checked>Lightmap</label>
+<label><input type="checkbox" id="vertexColor" checked>顶点色</label>
+<label><input type="checkbox" id="custom" checked>自定义 Shader</label>
+</div>
+<div class="pair">
+<label>色阶 <select id="toonBands"><option value="2">2 阶</option><option value="3">3 阶</option><option value="4">4 阶</option></select></label>
+<label>阴影阈值 <span id="toonThresholdValue">35%</span><input type="range" id="toonThreshold" min="0" max="100" step="1" value="35"></label>
+</div>
+<div class="pair">
+<label>过渡宽度 <span id="toonSoftnessValue">8%</span><input type="range" id="toonSoftness" min="0" max="100" step="1" value="8"></label>
+<label>边缘光 <span id="rimStrengthValue">80%</span><input type="range" id="rimStrength" min="0" max="200" step="5" value="80"></label>
+</div>
+<div class="pair">
+<label>描边宽度 <span id="outlineWidthValue">2 px</span><input type="range" id="outlineWidth" min="0" max="80" step="1" value="20"></label>
+<label>Lightmap 强度 <span id="lightmapStrengthValue">100%</span><input type="range" id="lightmapStrength" min="0" max="200" step="5" value="100"></label>
+</div>
+<div class="pair">
+<label>自定义相位 <span id="customShiftValue">12%</span><input type="range" id="customShift" min="0" max="100" step="1" value="12"></label>
+</div>
+</div>
 <div class="pair" id="viewSettings">
 <label>相机投影<select id="projection"><option value="ortho">正交</option><option value="perspective">透视</option></select></label>
 <label id="poseSettings">动画姿态<select id="pose"><option value="full">逐帧采样</option><option value="lod">按距离降频</option><option value="sync">同步 · 独立计算</option><option value="shared">同步 · 复用姿态</option></select></label>
@@ -117,7 +144,7 @@
 <label><input type="checkbox" id="gpuTimer" checked>GPU 计时</label>
 </div>
 <div class="pair">
-<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option><option value="regions">跨区对照</option><option value="spatial">5.5 性能对照</option><option value="quality">5.6 画质对照</option><option value="sky">6.1 天空对照</option><option value="atmosphere">6.1 P2 星空与大气</option><option value="volume">6.1 P3 体积云对照</option><option value="ibl">6.2 法线 / IBL 对照</option></select></label>
+<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option><option value="regions">跨区对照</option><option value="spatial">5.5 性能对照</option><option value="quality">5.6 画质对照</option><option value="sky">6.1 天空对照</option><option value="atmosphere">6.1 P2 星空与大气</option><option value="volume">6.1 P3 体积云对照</option><option value="ibl">6.2 法线 / IBL 对照</option><option value="toon">6.3 Toon / 材质对照</option></select></label>
 <label>每项时长<select id="duration"><option value="5">5 秒</option><option value="15" selected>15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="1800">30 分钟</option></select></label>
 </div>
 </fieldset>

@@ -266,3 +266,94 @@ scene.addReflectionProbe(probe);
 低档关闭 IBL 和探针，法线贴图最大边长为 256。中档允许最大边长 1024 的法线贴图和宽度不超过 128 的 IBL 图集。高档与默认档尊重请求。自动档遵循设备推荐。纹理超过上限时回退，调用方可事先创建小档资源。全局 IBL 不会单独禁用多纹理合批。槽位不足、缺 UV、程序编译失败等情况可通过 `scene.stats.normalWarning`、`iblWarning`、`iblMode` 和实际网格数识别。
 
 已在本地 Chrome 固定视角查看法线开关、全局与局部反射、低画质、镜像面板、CPU/GPU 蒙皮及直绘场景。未运行性能套件。移动端精度、真机耗时、设备恢复和跨区域连续运动仍需验证。
+
+## 6.3 通用材质扩展、自定义 Shader、Toon、描边与 Lightmap
+
+[实时预览](http://127.0.0.1:8766/?case=toon) · [固定姿态](http://127.0.0.1:8766/?case=toon&animation=off) · [七项固定对照](http://127.0.0.1:8766/?case=toon&scope=toon)
+
+这些效果需要受光主通道。先给场景设置 `Environment3D`，保持 `material.lit = true`。所有新属性默认关闭。除了外轮廓描边，其他效果在原主通道中计算，无需额外离屏合成。手动重绘的场景在修改参数后调用 `scene.requestRender()`。
+
+### 自定义材质着色器
+
+仅使用项目内受信任的 GLSL ES 1.00 函数。引擎不从 URL 或 GLB 解析可执行源码。
+
+```haxe
+import hx.material3d.MaterialShader3D;
+import hx.material3d.MaterialShader3D.MaterialParamKind3D;
+import hx.material3d.MaterialShader3D.MaterialShaderParam3D;
+
+var shader:MaterialShader3D = new MaterialShader3D(
+    "void customSurface(inout vec3 albedo, inout float metallic, inout float roughness, inout vec3 emission, "
+    + "vec3 worldPos, vec3 normal, vec3 viewDir, vec2 uv, vec4 p0, vec4 p1, vec4 p2, vec4 p3) {"
+    + "  float wave = 0.5 + 0.5 * sin((uv.x * p0.x + uv.y * p0.y + p3.x) * 6.2831853);"
+    + "  albedo = mix(p1.rgb, p2.rgb, wave); metallic = 0.0; roughness = 0.45; emission = p2.rgb * 0.03; }",
+    "vec3 customShade(vec3 color, vec3 worldPos, vec3 normal, vec3 viewDir, vec2 uv, vec3 albedo, "
+    + "vec4 p0, vec4 p1, vec4 p2, vec4 p3) {"
+    + "  return color + p2.rgb * pow(clamp(1.0 - dot(normal, viewDir), 0.0, 1.0), 2.0) * 0.12; }",
+    [
+        new MaterialShaderParam3D("Pattern", VECTOR, [3.0, 4.0, 1.0]),
+        new MaterialShaderParam3D("Coral", COLOR, [0.82, 0.20, 0.08]),
+        new MaterialShaderParam3D("Teal", COLOR, [0.04, 0.55, 0.62]),
+        new MaterialShaderParam3D("Phase", SCALAR, [0.1])
+    ]
+);
+mesh.material.shader = shader;                 // clone 共享 shader，shaderParams 独立复制
+mesh.material.setShaderVector(0, 4.0, 3.0, 1.0);
+mesh.material.setShaderColor(1, 0xff7a4d);
+mesh.material.setShaderColor(2, 0x35c7d6);
+mesh.material.setShaderScalar(3, 0.25);
+```
+
+- `customSurface` 在基础色、顶点色和法线计算后执行，可写入线性基础色、金属度、粗糙度与自发光。`customShade` 接收光照后的线性颜色，输出仍经过雾、曝光、色调映射和预乘透明度。没有第一套 UV 时，函数接收零坐标。
+- 两个函数至少提供一个。描述对象在多个材质间复用，最多四个 `vec4` 参数槽，编号从 0 开始。标量读 `.x`，向量读 `.xyz`，颜色读线性 `.rgb`。构造时颜色默认值已在线性空间，`setShaderColor` 会将十六进制 sRGB 转为线性值。
+- 参数按材质独立保存，克隆时复制。动态效果应更新参数，避免逐帧创建新描述。自定义程序按描述编号与变体缓存到渲染器释放。编译或链接失败时保留可用的内置效果，并在 `customWarning` 中说明原因。同一个失败变体不会每帧重新尝试。
+
+### Toon、边缘光和外轮廓
+
+```haxe
+var mat:hx.material3d.Material3D = mesh.material;
+mat.toon = true;
+mat.toonBands = 3;
+mat.toonThreshold = 0.35;
+mat.toonSoftness = 0.03;
+mat.toonLightColor = 0xffebd9;
+mat.toonShadowColor = 0x41528a;
+mat.toonSpecular = 0.12;
+mat.toonSpecularThreshold = 0.94;
+mat.rim = true;
+mat.rimColor = 0x66e5f2;
+mat.rimStrength = 0.3;
+mat.rimPower = 3.4;
+mat.outline = true;
+mat.outlineWidth = 2;
+mat.outlineColor = 0x10131f;
+```
+
+`toonBands` 支持 2～4 阶。阈值决定首个明暗分界，过渡宽度在着色器中限制为 0.001～0.5。边缘光按视线与法线夹角计算，可独立打开。色阶不改变主光阴影贴图或体积云的提交方式。
+
+外轮廓在绘制不透明网格前沿屏幕空间法线外扩背面。宽度以渲染像素为单位，正值限制在 0.05～8。每个符合条件的可见批次增加一次绘制，复用已有顶点与骨骼缓冲。描边结束恢复主程序，退出直绘回调时恢复剔除模式与正面方向。倒壳法适合封闭网格，开口、硬边、相交部件可能出现断线。
+
+透明材质、透明裁剪材质、无光照布局和实例组跳过描边。低画质默认关闭描边。查看 `outlineRequestedMeshes`、`outlineDrawCalls`、`outlineTriangles` 和 `outlineWarning` 可区分请求与实际开销。`drawCalls` 包含描边，原有 `mainDrawCalls`、`triangles` 与合批节省数不重复计入。
+
+### 顶点色和烘焙光照
+
+```haxe
+mesh.material.useVertexColor = true;
+mesh.material.lightmapTexture = atlas;
+mesh.material.lightmapUV = 1;
+mesh.material.lightmapStrength = 1.0;
+mesh.material.lightmapScaleU = 0.5;
+mesh.material.lightmapScaleV = 0.5;
+mesh.material.lightmapOffsetU = 0.5;
+mesh.material.lightmapOffsetV = 0.0;
+```
+
+`Geometry3D` 构造函数末尾可传线性 RGB 或 RGBA 顶点色及第二套 UV。GLB 导入 `COLOR_0` 和 `TEXCOORD_1`。使用顶点色时每个顶点增加四个浮点数，缺少 alpha 补 1。颜色乘入线性基础色，透明度乘入最终 alpha，存在半透明顶点的受光网格进入透明队列，按网格排序。静态合批只接受不透明输入。
+
+Lightmap 由调用方提供，示例用预生成图集表示地面接触暗部、冷暖光池与展台光环。按 `uv * scale + offset` 取样。RGB 按现有引擎的平方近似解码，alpha 控制间接漫射覆盖比例。强度为零时跳过。镜面、主光阴影、环境遮蔽、自发光及雾继续生效。UV1 比 UV0 每顶点多两个浮点数。缺少 UV1 时使用 UV0，两套坐标都缺少时关闭该路径。此阶段只提供图集接入，不含场景烘焙器。
+
+### 成本和兼容性
+
+- Lightmap 每个有效片元最多多读取一次纹理，优先使用槽 8，设备槽位较少时从空闲的 4～7 选择。找不到槽位或超过纹理尺寸上限时回退到环境漫射。共享图集按已有纹理预算管理。
+- 色阶、边缘光、描边参数和顶点布局一致的蒙皮部件可继续多纹理合批。参数不兼容、带自定义片元函数、额外表面贴图或 Lightmap 的部件按材质提交。实例组超出顶点属性上限时仅该组回退逐实例提交。
+- `scene.stats` 记录生效网格数量、贴图读取上限、描边次数及降级提示。已用本地 Chrome 固定镜头截图查看各项开关。未运行性能套件，移动设备精度、长时间运行及上下文恢复仍需验证。

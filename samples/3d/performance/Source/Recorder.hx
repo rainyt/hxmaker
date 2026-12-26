@@ -57,7 +57,8 @@ class Recorder {
 		"spatialTests","spatialSkipped","spatialBuilds","spatialRefits","lodMeshes","lodSavedTriangles","poseUpdates","poseReuses","poseSkipped",
 		"effectiveShadowSize","effectiveLocalLights","effectiveBloom","skyTextureReads","skyBlend",
 		"normalRequestedMeshes","normalMappedMeshes","normalTextureReads",
-		"iblGlobalMeshes","iblProbeMeshes","iblAtlasBytes","iblBakeSamples","iblDiffuseReads","iblSpecularReads"
+		"iblGlobalMeshes","iblProbeMeshes","iblAtlasBytes","iblBakeSamples","iblDiffuseReads","iblSpecularReads",
+		"toonMeshes","rimMeshes","vertexColorMeshes","uv1Meshes","lightmapMeshes","lightmapTextureReads","customShadedMeshes","outlineDrawCalls","outlineTriangles"
 	];
 
 	public function new() {
@@ -173,6 +174,15 @@ class Recorder {
 		_totals[i++] += s.iblBakeSamples;
 		_totals[i++] += s.iblDiffuseReads;
 		_totals[i++] += s.iblSpecularReads;
+		_totals[i++] += s.toonMeshes;
+		_totals[i++] += s.rimMeshes;
+		_totals[i++] += s.vertexColorMeshes;
+		_totals[i++] += s.uv1Meshes;
+		_totals[i++] += s.lightmapMeshes;
+		_totals[i++] += s.lightmapTextureReads;
+		_totals[i++] += s.customShadedMeshes;
+		_totals[i++] += s.outlineDrawCalls;
+		_totals[i++] += s.outlineTriangles;
 		_created += p.createdResources;
 		_released += p.releasedResources;
 		_reuploads += p.reuploads;

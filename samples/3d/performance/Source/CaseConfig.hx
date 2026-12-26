@@ -59,4 +59,19 @@ typedef CaseConfig = {
 	var iblSpecular:Int;
 	/** 示例球体粗糙度偏移百分比 -50..50，默认 0。 */
 	var roughnessOffset:Int;
+	/** 6.3 材质实验开关与参数；旧基线缺失按全部关闭和默认参数兼容。 */
+	var toon:Bool;
+	var rim:Bool;
+	var outline:Bool;
+	var lightmap:Bool;
+	var vertexColor:Bool;
+	var custom:Bool;
+	/** 色阶 2..4，阈值/过渡 0..100，边缘光 0..200%，描边宽度 0.1px 单位 0..80。 */
+	var toonBands:Int;
+	var toonThreshold:Int;
+	var toonSoftness:Int;
+	var rimStrength:Int;
+	var outlineWidth:Int;
+	var lightmapStrength:Int;
+	var customShift:Int;
 }

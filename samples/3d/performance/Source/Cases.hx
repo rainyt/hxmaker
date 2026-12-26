@@ -1,14 +1,14 @@
 package;
 
 class Cases {
-	public static var kinds:Array<String> = ["actors","boxes","spheres","culling","particles","mixed","cycle","empty","crops","zones","sky","clouds","ibl"];
-	public static var names:Array<String> = ["GLB 骨骼角色","静态立方体","PBR 材质球","大场景裁剪","动态粒子","2D 与 3D 混合","角色资源循环","空场景","农田作物","跨区资源往返","天空盒与环境","体积云与云影","法线贴图与 IBL"];
-	public static var units:Array<String> = ["角色数量","方块数量","球体数量","方块数量","粒子数量","角色数量","每轮角色数","场景数量","作物数量","每区实例数","材质球数量","参照物体","展示内容"];
+	public static var kinds:Array<String> = ["actors","boxes","spheres","culling","particles","mixed","cycle","empty","crops","zones","sky","clouds","ibl","toon"];
+	public static var names:Array<String> = ["GLB 骨骼角色","静态立方体","PBR 材质球","大场景裁剪","动态粒子","2D 与 3D 混合","角色资源循环","空场景","农田作物","跨区资源往返","天空盒与环境","体积云与云影","法线贴图与 IBL","Toon 与扩展材质"];
+	public static var units:Array<String> = ["角色数量","方块数量","球体数量","方块数量","粒子数量","角色数量","每轮角色数","场景数量","作物数量","每区实例数","材质球数量","参照物体","展示内容","展示内容"];
 	public static var levels:Array<Array<Int>> = [
 		[1,3,10,30,50,100,200,500],[100,500,1000,5000,10000,20000,50000],[10,50,100,250,500,1000],
-		[1000,5000,10000,20000,50000],[100,500,1000,5000,10000,20000],[1,3,10,30,50,100],[1,3,10,30],[1],[100,500,1000,5000,10000,20000],[128,512,2048,8192],[0,1,3],[1,3,5],[6,3]
+		[1000,5000,10000,20000,50000],[100,500,1000,5000,10000,20000],[1,3,10,30,50,100],[1,3,10,30],[1],[100,500,1000,5000,10000,20000],[128,512,2048,8192],[0,1,3],[1,3,5],[6,3],[1]
 	];
-	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1,1000,512,3,3,6];
+	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1,1000,512,3,3,6,1];
 
 	/** 兼容旧基线中缺失 quality 字段的记录。 */
 	public static inline function quality(c:CaseConfig):String {
@@ -171,12 +171,43 @@ class Cases {
 		return result < -50 ? -50 : result > 50 ? 50 : result;
 	}
 
+
+	public static inline function toon(c:CaseConfig):Bool return c != null && Reflect.field(c, "toon") == true;
+	public static inline function rim(c:CaseConfig):Bool return c != null && Reflect.field(c, "rim") == true;
+	public static inline function outline(c:CaseConfig):Bool return c != null && Reflect.field(c, "outline") == true;
+	public static inline function lightmap(c:CaseConfig):Bool return c != null && Reflect.field(c, "lightmap") == true;
+	public static inline function vertexColor(c:CaseConfig):Bool return c != null && Reflect.field(c, "vertexColor") == true;
+	public static inline function custom(c:CaseConfig):Bool return c != null && Reflect.field(c, "custom") == true;
+
+	private static function intField(c:CaseConfig, field:String, fallback:Int, min:Int, max:Int):Int {
+		if (c == null) return fallback;
+		var value:Dynamic = Reflect.field(c, field);
+		if (value == null) return fallback;
+		var number:Float = Std.parseFloat(Std.string(value));
+		if (!Math.isFinite(number)) return fallback;
+		var result:Int = Std.int(number);
+		return result < min ? min : result > max ? max : result;
+	}
+
+	public static inline function toonBands(c:CaseConfig):Int return intField(c, "toonBands", 2, 2, 4);
+	public static inline function toonThreshold(c:CaseConfig):Int return intField(c, "toonThreshold", 35, 0, 100);
+	public static inline function toonSoftness(c:CaseConfig):Int return intField(c, "toonSoftness", 8, 0, 100);
+	public static inline function rimStrength(c:CaseConfig):Int return intField(c, "rimStrength", 80, 0, 200);
+	public static inline function outlineWidth(c:CaseConfig):Int return intField(c, "outlineWidth", 20, 0, 80);
+	public static inline function lightmapStrength(c:CaseConfig):Int return intField(c, "lightmapStrength", 100, 0, 200);
+	public static inline function customShift(c:CaseConfig):Int return intField(c, "customShift", 12, 0, 100);
+
 	public static inline function iblSuiteCase(c:CaseConfig):Bool {
 		return c != null && c.kind == "ibl";
 	}
 
+	public static inline function toonSuiteCase(c:CaseConfig):Bool {
+		return c != null && c.kind == "toon";
+	}
+
 	public static inline function label(c:CaseConfig):String {
 		if (c.kind == "ibl") return c.count == 3 ? "镜像与蒙皮" : "摄影棚材质球";
+		if (c.kind == "toon") return "Toon 与扩展材质";
 		var q:String = quality(c);
 		var n:Int = lights(c);
 		return names[kinds.indexOf(c.kind)] + (c.kind == "empty" || c.kind == "sky" ? "" : " × " + c.count)
@@ -194,17 +225,20 @@ class Cases {
 	public static function preset(kind:String, count:Int = 0):CaseConfig {
 		var cloudScene:Bool = kind == "clouds";
 		var iblScene:Bool = kind == "ibl";
-		var lit:Bool = iblScene || kind == "sky" || cloudScene || kind == "actors" || kind == "mixed" || kind == "spheres" || kind == "crops";
+		var toonScene:Bool = kind == "toon";
+		var lit:Bool = iblScene || toonScene || kind == "sky" || cloudScene || kind == "actors" || kind == "mixed" || kind == "spheres" || kind == "crops";
 		var animation:Bool = !iblScene && (kind != "sky" && !cloudScene && kind != "zones" && kind != "crops" && kind != "empty" && kind != "boxes" && kind != "spheres");
-		return {kind:kind, spatial:false, lod:false, pose:"full", perspective:iblScene || kind == "sky" || cloudScene,
-			sky:iblScene ? "cube" : kind == "sky" ? "cube" : cloudScene ? "day" : lit ? "gradient" : "off", yaw:0, regionMode:"camera", budget:kind == "zones" ? 2 : -1, hold:600, draw:(kind == "crops" || kind == "zones") ? "instance" : "plain", chunk:kind == "crops" ? 16 : 0,
+		return {kind:kind, spatial:false, lod:false, pose:"full", perspective:iblScene || toonScene || kind == "sky" || cloudScene,
+			sky:iblScene ? "cube" : toonScene ? "gradient" : kind == "sky" ? "cube" : cloudScene ? "day" : lit ? "gradient" : "off", yaw:0, regionMode:"camera", budget:kind == "zones" ? 2 : -1, hold:600, draw:(kind == "crops" || kind == "zones") ? "instance" : "plain", chunk:kind == "crops" ? 16 : 0,
 			indexed:true, count:count == 0 ? defaults[kinds.indexOf(kind)] : count, batch:"multi", skin:"gpu",
-			shadow:iblScene ? 1024 : actor(kind) && lit ? 512 : 0, animation:animation,
-			lighting:lit, bloom:false, gpuTimer:true, quality:"default", lights:iblScene ? 0 : 1,
+			shadow:toonScene ? 512 : iblScene ? 1024 : actor(kind) && lit ? 512 : 0, animation:animation,
+			lighting:lit, bloom:false, gpuTimer:true, quality:"default", lights:(iblScene || toonScene) ? 0 : 1,
 			mix:0, clouds:"off", sunPreset:cloudScene ? "noon" : "off", moonPreset:"off",
 			stars:false, atmosphere:cloudScene, starDensity:55, sunHeight:cloudScene ? 25 : SampleSky.NO_SUN_HEIGHT,
 			volume:cloudScene ? "high" : "off", cloudShadow:cloudScene, volumeCoverage:55,
-			normal:iblScene, ibl:iblScene, probe:iblScene, normalScale:100, iblDiffuse:100, iblSpecular:100, roughnessOffset:0};
+			normal:iblScene, ibl:iblScene, probe:iblScene, normalScale:100, iblDiffuse:100, iblSpecular:100, roughnessOffset:0,
+			toon:toonScene, rim:toonScene, outline:toonScene, lightmap:toonScene, vertexColor:toonScene, custom:toonScene,
+			toonBands:toonScene ? 3 : 2, toonThreshold:35, toonSoftness:toonScene ? 3 : 8, rimStrength:80, outlineWidth:20, lightmapStrength:100, customShift:12};
 	}
 
 	/** 6.2 固定对照：同场景/相机/主光/背景，依次加入法线、漫射 IBL、预滤镜面反射与局部探针。 */
@@ -240,6 +274,23 @@ class Cases {
 		full.probe = true;
 		result.push(full);
 		for (c in result) c.gpuTimer = gpuTimer;
+		return result;
+	}
+
+	/** 6.3 固定对照：同相机/光照/背景/前景，从 PBR 基准逐项累加 toon、rim、outline、lightmap、vertexColor、custom。 */
+	public static function toonSuite(gpuTimer:Bool):Array<CaseConfig> {
+		var result:Array<CaseConfig> = [];
+		for (step in 0...7) {
+			var c:CaseConfig = preset("toon");
+			c.toon = step >= 1;
+			c.rim = step >= 2;
+			c.outline = step >= 3;
+			c.lightmap = step >= 4;
+			c.vertexColor = step >= 5;
+			c.custom = step >= 6;
+			c.gpuTimer = gpuTimer;
+			result.push(c);
+		}
 		return result;
 	}
 

@@ -58,6 +58,12 @@ class BenchmarkWorld {
 	private var _iblSpheres:Array<Mesh3D> = [];
 	private var _iblBaseRoughness:Array<Float> = [];
 	private var _iblNormalTargets:Array<Material3D> = [];
+	private var _toonMaterials:Array<Material3D> = [];
+	private var _toonRimMaterials:Array<Material3D> = [];
+	private var _toonOutlineMaterials:Array<Material3D> = [];
+	private var _toonVertexMaterials:Array<Material3D> = [];
+	private var _toonLightmapMaterials:Array<Material3D> = [];
+	private var _toonCustomMaterials:Array<Material3D> = [];
 
 	public function new(stage:Stage, asset:ModelAsset) {
 		_stage = stage;
@@ -97,6 +103,12 @@ class BenchmarkWorld {
 		_iblSpheres.resize(0);
 		_iblBaseRoughness.resize(0);
 		_iblNormalTargets.resize(0);
+		_toonMaterials.resize(0);
+		_toonRimMaterials.resize(0);
+		_toonOutlineMaterials.resize(0);
+		_toonVertexMaterials.resize(0);
+		_toonLightmapMaterials.resize(0);
+		_toonCustomMaterials.resize(0);
 		scene.root.removeChildren();
 		if (_overlay != null) {
 			_stage.removeChild(_overlay);
@@ -150,13 +162,15 @@ class BenchmarkWorld {
 		if (value.pose == "lod") _poseLod = new AnimationLod3D(height * 1.55, height * 1.95);
 		var cloudScene:Bool = value.kind == "clouds";
 		var iblScene:Bool = value.kind == "ibl";
+		var toonScene:Bool = value.kind == "toon";
 		var showcase:Bool = iblScene && value.count == 6;
-		_camera.fieldOfView = iblScene ? 38 : value.perspective && value.kind != "sky" && !cloudScene ? 46 : 60;
-		_camera.orthographicHeight = iblScene ? 0 : value.perspective ? 0 : height;
+		_camera.fieldOfView = toonScene ? 36 : iblScene ? 38 : value.perspective && value.kind != "sky" && !cloudScene ? 46 : 60;
+		_camera.orthographicHeight = toonScene || iblScene ? 0 : value.perspective ? 0 : height;
 		_camera.far = 2000;
 		var tilt:Float = actors ? 0.85 : 1.3;
-		var aim:Float = iblScene ? (showcase ? 0.85 : 1.75) : actors ? 1.45 : cloudScene ? 2.5 : 0;
-		if (iblScene) _camera.setPosition(0, showcase ? 6.28 : 2.15, showcase ? 6.38 : 7.3);
+		var aim:Float = toonScene ? 1.53 : iblScene ? (showcase ? 0.85 : 1.75) : actors ? 1.45 : cloudScene ? 2.5 : 0;
+		if (toonScene) _camera.setPosition(0, 2.9, 7.35);
+		else if (iblScene) _camera.setPosition(0, showcase ? 6.28 : 2.15, showcase ? 6.38 : 7.3);
 		else if (value.kind == "sky") _camera.setPosition(0, 0, 5);
 		else if (cloudScene) _camera.setPosition(0, 1.5, 9);
 		else if (value.perspective) _camera.setPosition(0, aim + (actors ? 0.21 : 0.36) * height, height * 1.65);
@@ -204,6 +218,32 @@ class BenchmarkWorld {
 				env.fogStart = 0;
 				env.fogEnd = 0;
 			}
+			if (toonScene) {
+				env.sun.direction.setTo(0.7, -1.15, -0.8);
+				env.sun.softShadows = true;
+				env.sun.color = 0xfff5e9;
+				env.sun.intensity = 2.20;
+				env.sun.shadows = value.shadow > 0;
+				env.sun.shadowResolution = value.shadow;
+				env.sun.shadowStrength = 0.82;
+				env.sun.shadowExtent = 7.5;
+				env.sun.shadowBias = 0.0025;
+				env.ambientIntensity = 0.48;
+				env.ambientColor = 0x88a2c8;
+				env.groundColor = 0x333048;
+				env.exposure = 1.0;
+				env.skyEnabled = true;
+				env.skyColor = 0x08162d;
+				env.horizonColor = 0x233b58;
+				env.skyCube = null;
+				env.skyTexture = null;
+				env.sky = null;
+				env.skyRotationY = 0;
+				env.bloomStrength = value.bloom ? 0.28 : 0;
+				env.bloomThreshold = 0.9;
+				env.fogStart = 0;
+				env.fogEnd = 0;
+			}
 			var count:Int = Cases.lights(value);
 			if (count >= 1) {
 				var fill:PointLight3D = new PointLight3D(0x68e2ff, 15, 10);
@@ -215,12 +255,14 @@ class BenchmarkWorld {
 				rim.position.setTo(4.2, 3.2, -1.5);
 				env.addLight(rim);
 			}
-			if (!iblScene) applyEnvironmentSky(env, value);
+			if (!iblScene && !toonScene) applyEnvironmentSky(env, value);
 			_env = env;
 			scene.environment = env;
 		}
 		if (iblScene) {
 			buildIblScene(scene, value);
+		} else if (toonScene) {
+			buildToonScene(scene, value);
 		} else if (value.kind == "sky") {
 			// 留出地平线，使用同一组前景比较三种背景的开销。
 			var geometry:Geometry3D = Geometry3D.sphere(0.72, 36, 24);
@@ -273,9 +315,10 @@ class BenchmarkWorld {
 		}
 		if (route == null) {
 			var floor:Bool = (actors && value.kind != "cycle") || value.kind == "crops";
-			orbit.home(0, aim, 0, iblScene ? 1 : cloudScene ? -25 : floor ? 1 : -88);
+			orbit.home(0, aim, 0, toonScene ? 2 : iblScene ? 1 : cloudScene ? -25 : floor ? 1 : -88);
 		}
 		if (iblScene) applyIblState(value);
+		else if (toonScene) applyToonState(value);
 		scene.requestRender();
 	}
 
@@ -395,6 +438,135 @@ class BenchmarkWorld {
 		if (config == null || config.kind != "ibl" || value.kind != "ibl" || scene.environment == null) return false;
 		config = value;
 		applyIblState(value);
+		scene.requestRender();
+		return true;
+	}
+
+	/** 6.3 原创展示：暖橙/青蓝 Toon 主角、低圆柱展台、圆形自定义着色背板、两侧材质球与第二 UV Lightmap。 */
+	private function buildToonScene(scene:Scene3D, value:CaseConfig):Void {
+		var floor:Mesh3D = new Mesh3D(SampleToon.floorGeometry(28, 16), 0x8395b4);
+		floor.rotationX = -90;
+		floor.y = 0;
+		floor.castShadow = false;
+		floor.pickable = false;
+		floor.material.metallic = 0;
+		floor.material.roughness = 0.62;
+		_toonMaterials.push(floor.material);
+		_toonVertexMaterials.push(floor.material);
+		_toonLightmapMaterials.push(floor.material);
+		scene.addChild(floor);
+
+		var platform:Mesh3D = new Mesh3D(SampleToon.platformGeometry(1.52, 0.22), 0xb9cfda);
+		platform.castShadow = false;
+		platform.pickable = false;
+		platform.material.metallic = 0;
+		platform.material.roughness = 0.4;
+		_toonMaterials.push(platform.material);
+		_toonVertexMaterials.push(platform.material);
+		_toonLightmapMaterials.push(platform.material);
+		scene.addChild(platform);
+
+		var disc:Mesh3D = new Mesh3D(SampleToon.discGeometry(2.16, 128), 0x448498);
+		disc.setPosition(0, 1.38, -1.93);
+		disc.rotationX = -10;
+		disc.material.receiveShadow = false;
+		disc.castShadow = false;
+		disc.pickable = false;
+		disc.material.metallic = 0;
+		disc.material.roughness = 0.46;
+		_toonMaterials.push(disc.material);
+		_toonVertexMaterials.push(disc.material);
+		_toonCustomMaterials.push(disc.material);
+		scene.addChild(disc);
+
+		var sphereSpecs:Array<{x:Float, z:Float, r:Float, color:Int}> = [
+			{x:SampleToon.CONTACT_LEFT_X, z:SampleToon.CONTACT_LEFT_Z, r:0.60, color:0xff9a60},
+			{x:SampleToon.CONTACT_RIGHT_X, z:SampleToon.CONTACT_RIGHT_Z, r:0.60, color:0x65edff}
+		];
+		for (spec in sphereSpecs) {
+			var sphere:Mesh3D = new Mesh3D(SampleToon.coloredSphere(spec.r, spec.x, spec.z), spec.color);
+			sphere.setPosition(spec.x, spec.r, spec.z);
+			sphere.castShadow = true;
+			sphere.pickable = false;
+			sphere.material.metallic = 0;
+			sphere.material.roughness = 0.32;
+			_toonMaterials.push(sphere.material);
+			_toonRimMaterials.push(sphere.material);
+			_toonOutlineMaterials.push(sphere.material);
+			_toonVertexMaterials.push(sphere.material);
+			_toonLightmapMaterials.push(sphere.material);
+			scene.addChild(sphere);
+		}
+
+		var robot:Model3D = _asset.instantiate();
+		robot.setScale(0.86, 0.86, 0.86);
+		robot.setPosition(0, 0.22, 0);
+		robot.rotationY = -18;
+		robot.animation.play("Idle");
+		robot.animation.seek(0.2);
+		robot.gpuSkinning = value.skin == "gpu";
+		for (mesh in robot.meshes) {
+			mesh.material.metallic = 0;
+			mesh.material.roughness = 0.55;
+			mesh.castShadow = true;
+			if (_toonMaterials.indexOf(mesh.material) < 0) _toonMaterials.push(mesh.material);
+			if (_toonRimMaterials.indexOf(mesh.material) < 0) _toonRimMaterials.push(mesh.material);
+			if (_toonOutlineMaterials.indexOf(mesh.material) < 0) _toonOutlineMaterials.push(mesh.material);
+		}
+		scene.addChild(robot);
+		_actors.push(robot);
+	}
+
+	private function applyToonState(value:CaseConfig):Void {
+		var bands:Int = Cases.toonBands(value);
+		var threshold:Float = Cases.toonThreshold(value) / 100;
+		var softness:Float = Cases.toonSoftness(value) / 100;
+		var rimStrength:Float = Cases.rimStrength(value) / 100;
+		var outlineWidth:Float = Cases.outlineWidth(value) / 10;
+		var lightmapStrength:Float = Cases.lightmapStrength(value) / 100;
+		for (material in _toonMaterials) {
+			material.toon = value.toon;
+			material.toonBands = bands;
+			material.toonThreshold = threshold;
+			material.toonSoftness = Math.max(0.002, softness);
+			material.toonShadowColor = material == _toonLightmapMaterials[0] ? 0x161c38 : 0x41528a;
+			material.toonLightColor = material == _toonLightmapMaterials[0] ? 0x55648d : 0xffebd9;
+			material.toonSpecular = material.texture == null ? 0.42 : 0.065;
+			material.toonSpecularThreshold = 0.955;
+		}
+		for (material in _toonRimMaterials) {
+			material.rim = value.rim;
+			material.rimColor = 0x66e5f2;
+			material.rimStrength = rimStrength * (material.texture == null ? 0.40 : 0.18);
+			material.rimPower = 3.6;
+		}
+		for (material in _toonOutlineMaterials) {
+			material.outline = value.outline && outlineWidth > 0;
+			material.outlineColor = 0x10131f;
+			material.outlineWidth = outlineWidth;
+		}
+		for (material in _toonVertexMaterials) material.useVertexColor = value.vertexColor;
+		var lightmap:Texture3D = value.lightmap ? SampleToon.lightmapTexture() : null;
+		for (material in _toonLightmapMaterials) {
+			material.lightmapTexture = lightmap;
+			material.lightmapStrength = lightmapStrength;
+			material.lightmapUV = 1;
+			material.lightmapScaleU = 1;
+			material.lightmapScaleV = 1;
+			material.lightmapOffsetU = 0;
+			material.lightmapOffsetV = 0;
+		}
+		for (material in _toonCustomMaterials) {
+			if (value.custom) SampleToon.applyCustom(material, Cases.customShift(value) / 100);
+			else material.shader = null;
+		}
+	}
+
+	/** 6.3 面板高频调参：只更新材质参数与显隐，不重建场景或重置镜头。 */
+	public function updateToon(value:CaseConfig):Bool {
+		if (config == null || config.kind != "toon" || value.kind != "toon" || scene.environment == null) return false;
+		config = value;
+		applyToonState(value);
 		scene.requestRender();
 		return true;
 	}

@@ -128,6 +128,11 @@ class GameStage extends Stage {
 		Panel.input("normal").onchange = Panel.input("ibl").onchange = Panel.input("probe").onchange = function(_) onIblInput();
 		for (id in ["normalScale","iblDiffuse","iblSpecular","roughnessOffset"])
 			Panel.el(id).oninput = function(_) onIblInput();
+		for (id in ["toon","rim","outline","lightmap","vertexColor","custom"])
+			Panel.input(id).onchange = function(_) onToonInput();
+		Panel.select("toonBands").onchange = function(_) onToonInput();
+		for (id in ["toonThreshold","toonSoftness","rimStrength","outlineWidth","lightmapStrength","customShift"])
+			Panel.el(id).oninput = function(_) onToonInput();
 		Panel.select("sunPreset").onchange = function(_) {
 			_sunExplicit = true;
 			if (!_sunHeightExplicit) setSunHeightControl(SampleSky.NO_SUN_HEIGHT);
@@ -231,6 +236,36 @@ class GameStage extends Stage {
 			var roughParsed:Null<Int> = Std.parseInt(query.get("roughness") ?? query.get("roughnessOffset") ?? "");
 			if (roughParsed != null) c.roughnessOffset = roughParsed < -50 ? -50 : roughParsed > 50 ? 50 : roughParsed;
 		}
+		if (c.kind == "toon") {
+			if (query.get("animation") == "off") c.animation = false;
+			var toonFlag:String = query.get("toon");
+			if (toonFlag == "on" || toonFlag == "off") c.toon = toonFlag == "on";
+			var rimFlag:String = query.get("rim");
+			if (rimFlag == "on" || rimFlag == "off") c.rim = rimFlag == "on";
+			var outlineFlag:String = query.get("outline");
+			if (outlineFlag == "on" || outlineFlag == "off") c.outline = outlineFlag == "on";
+			var lmFlag:String = query.get("lightmap");
+			if (lmFlag == "on" || lmFlag == "off") c.lightmap = lmFlag == "on";
+			var vcFlag:String = query.get("vertexColor");
+			if (vcFlag == "on" || vcFlag == "off") c.vertexColor = vcFlag == "on";
+			var customFlag:String = query.get("custom");
+			if (customFlag == "on" || customFlag == "off") c.custom = customFlag == "on";
+			var bandsParsed:Null<Int> = Std.parseInt(query.get("toonBands") ?? query.get("bands") ?? "");
+			if (bandsParsed != null) c.toonBands = bandsParsed < 2 ? 2 : bandsParsed > 4 ? 4 : bandsParsed;
+			var thresholdParsed:Null<Int> = Std.parseInt(query.get("toonThreshold") ?? query.get("threshold") ?? "");
+			if (thresholdParsed != null) c.toonThreshold = thresholdParsed < 0 ? 0 : thresholdParsed > 100 ? 100 : thresholdParsed;
+			var softnessParsed:Null<Int> = Std.parseInt(query.get("toonSoftness") ?? query.get("softness") ?? "");
+			if (softnessParsed != null) c.toonSoftness = softnessParsed < 0 ? 0 : softnessParsed > 100 ? 100 : softnessParsed;
+			var rimParsed:Null<Int> = Std.parseInt(query.get("rimStrength") ?? "");
+			if (rimParsed != null) c.rimStrength = rimParsed < 0 ? 0 : rimParsed > 200 ? 200 : rimParsed;
+			var widthParsed:Null<Int> = Std.parseInt(query.get("outlineWidth") ?? "");
+			if (widthParsed != null) c.outlineWidth = widthParsed < 0 ? 0 : widthParsed > 80 ? 80 : widthParsed;
+			var lmParsed:Null<Int> = Std.parseInt(query.get("lightmapStrength") ?? "");
+			if (lmParsed != null) c.lightmapStrength = lmParsed < 0 ? 0 : lmParsed > 200 ? 200 : lmParsed;
+			var shiftParsed:Null<Int> = Std.parseInt(query.get("customShift") ?? query.get("shift") ?? "");
+			if (shiftParsed != null) c.customShift = shiftParsed < 0 ? 0 : shiftParsed > 100 ? 100 : shiftParsed;
+			if (query.get("skin") == "cpu") c.skin = "cpu";
+		}
 		var sun:String = query.get("sun");
 		if (["off","follow","noon","dusk"].indexOf(sun) >= 0) {
 			c.sunPreset = sun;
@@ -278,8 +313,23 @@ class GameStage extends Stage {
 		c.lod = c.kind == "spheres" && c.draw != "static" && query.get("lod") == "on";
 		if (Cases.actor(c.kind) || Cases.repeated(c.kind)) c.perspective = query.get("projection") == "perspective";
 		var scope:String = query.get("scope");
-		if (scope == "spatial" || scope == "quality" || scope == "sky" || scope == "atmosphere" || scope == "volume" || scope == "ibl") Panel.select("scope").value = scope;
+		if (scope == "spatial" || scope == "quality" || scope == "sky" || scope == "atmosphere" || scope == "volume" || scope == "ibl" || scope == "toon") Panel.select("scope").value = scope;
 		c.indexed = query.get("indexed") != "off";
+		if (c.kind == "toon") {
+			// 6.3 展示场景固定镜头、暖主光与深色渐变背景，由 6.3 开关和材质参数控制效果。
+			c.sky = "gradient";
+			c.yaw = 0;
+			c.perspective = true;
+			c.mix = 0;
+			c.clouds = "off";
+			c.stars = false;
+			c.atmosphere = false;
+			c.starDensity = 55;
+			c.sunHeight = SampleSky.NO_SUN_HEIGHT;
+			c.volume = "off";
+			c.cloudShadow = false;
+			c.volumeCoverage = 55;
+		}
 		if (c.kind == "ibl") {
 			// 6.2 摄影棚实验用例固定背景、镜头与主光，只由 6.2 开关控制可选效果。
 			c.sky = "cube";
@@ -306,13 +356,14 @@ class GameStage extends Stage {
 		var repeated:Bool = Cases.repeated(c.kind);
 		var actor:Bool = Cases.actor(c.kind);
 		Panel.el("geometrySettings").hidden = !repeated && !actor && c.kind != "sky";
-		Panel.el("modelSettings").hidden = !actor && !(c.kind == "ibl" && c.count == 3);
-		Panel.el("poseSettings").hidden = !actor;
+		Panel.el("modelSettings").hidden = !actor && !(c.kind == "ibl" && c.count == 3) && c.kind != "toon";
+		Panel.el("poseSettings").hidden = !actor || c.kind == "toon";
 		Panel.el("iblSettings").hidden = c.kind != "ibl";
+		Panel.el("toonSettings").hidden = c.kind != "toon";
 		Panel.el("viewSettings").hidden = !actor && !repeated;
 		Panel.el("spatialSetting").hidden = !repeated;
 		Panel.el("lodSetting").hidden = c.kind != "spheres";
-		Panel.el("skySettings").hidden = !c.lighting || c.kind == "ibl";
+		Panel.el("skySettings").hidden = !c.lighting || c.kind == "ibl" || c.kind == "toon";
 		Panel.select("sky").value = c.lighting ? Cases.sky(c) : "gradient";
 		Panel.select("yaw").value = Std.string(c.yaw);
 		Panel.input("mix").value = Std.string(Cases.mix(c));
@@ -341,7 +392,7 @@ class GameStage extends Stage {
 		var i:Int = Cases.kinds.indexOf(c.kind);
 		Panel.text("unit", Cases.units[i]);
 		Panel.el("count").textContent = "";
-		for (n in Cases.levels[i]) Panel.option("count", Std.string(n), c.kind == "ibl" ? (n == 3 ? "镜像与蒙皮" : "材质球") : Std.string(n));
+		for (n in Cases.levels[i]) Panel.option("count", Std.string(n), c.kind == "ibl" ? (n == 3 ? "镜像与蒙皮" : "材质球") : c.kind == "toon" ? "主视觉" : Std.string(n));
 		Panel.select("count").value = Std.string(c.count);
 		Panel.select("drawMode").value = c.draw;
 		Panel.select("indexed").value = c.indexed ? "yes" : "no";
@@ -366,6 +417,25 @@ class GameStage extends Stage {
 		Panel.text("iblSpecularValue", Cases.iblSpecular(c) + "%");
 		Panel.input("roughnessOffset").value = Std.string(Cases.roughnessOffset(c));
 		Panel.text("roughnessOffsetValue", Cases.roughnessOffset(c) + "%");
+		Panel.input("toon").checked = Cases.toon(c);
+		Panel.input("rim").checked = Cases.rim(c);
+		Panel.input("outline").checked = Cases.outline(c);
+		Panel.input("lightmap").checked = Cases.lightmap(c);
+		Panel.input("vertexColor").checked = Cases.vertexColor(c);
+		Panel.input("custom").checked = Cases.custom(c);
+		Panel.select("toonBands").value = Std.string(Cases.toonBands(c));
+		Panel.input("toonThreshold").value = Std.string(Cases.toonThreshold(c));
+		Panel.text("toonThresholdValue", Cases.toonThreshold(c) + "%");
+		Panel.input("toonSoftness").value = Std.string(Cases.toonSoftness(c));
+		Panel.text("toonSoftnessValue", Cases.toonSoftness(c) + "%");
+		Panel.input("rimStrength").value = Std.string(Cases.rimStrength(c));
+		Panel.text("rimStrengthValue", Cases.rimStrength(c) + "%");
+		Panel.input("outlineWidth").value = Std.string(Cases.outlineWidth(c));
+		Panel.text("outlineWidthValue", (Cases.outlineWidth(c) / 10) + " px");
+		Panel.input("lightmapStrength").value = Std.string(Cases.lightmapStrength(c));
+		Panel.text("lightmapStrengthValue", Cases.lightmapStrength(c) + "%");
+		Panel.input("customShift").value = Std.string(Cases.customShift(c));
+		Panel.text("customShiftValue", Cases.customShift(c) + "%");
 		if (!displayOnly) change();
 	}
 
@@ -373,6 +443,7 @@ class GameStage extends Stage {
 		var kind:String = Panel.select("kind").value;
 		var actor:Bool = Cases.actor(kind);
 		var iblKind:Bool = kind == "ibl";
+		var toonKind:Bool = kind == "toon";
 		var repeated:Bool = Cases.repeated(kind);
 		var draw:String = kind == "zones" ? "instance" : repeated ? Panel.select("drawMode").value : "plain";
 		Panel.select("drawMode").disabled = !repeated;
@@ -384,20 +455,26 @@ class GameStage extends Stage {
 		var noLights:Bool = kind == "zones" || kind == "empty" || kind == "particles" || kind == "cycle";
 		Panel.input("lighting").disabled = noLights;
 		var lit:Bool = !noLights && Panel.input("lighting").checked;
-		Panel.select("count").disabled = kind == "empty";
+		Panel.select("count").disabled = kind == "empty" || toonKind;
 		var iblSkin:Bool = iblKind && Panel.select("count").value == "3";
-		Panel.select("batch").disabled = !actor && !iblSkin;
-		Panel.select("skin").disabled = !actor && !iblSkin;
-		Panel.el("modelSettings").hidden = !actor && !iblSkin;
+		Panel.select("batch").disabled = !actor && !iblSkin && !toonKind;
+		Panel.select("skin").disabled = !actor && !iblSkin && !toonKind;
+		Panel.el("modelSettings").hidden = !actor && !iblSkin && !toonKind;
 		Panel.el("iblSettings").hidden = !iblKind;
+		Panel.el("toonSettings").hidden = !toonKind;
+		Panel.el("poseSettings").hidden = !actor || toonKind;
+		Panel.el("viewSettings").hidden = !actor && !repeated;
 		Panel.select("shadow").disabled = Panel.input("bloom").disabled = Panel.select("lights").disabled = !lit;
-		Panel.input("animation").disabled = !actor && kind != "particles" && kind != "culling" && !iblSkin && !(kind == "crops" && draw == "instance");
+		Panel.input("animation").disabled = !actor && kind != "particles" && kind != "culling" && !iblSkin && !toonKind && !(kind == "crops" && draw == "instance");
 		if (Panel.input("animation").disabled) Panel.input("animation").checked = false;
 		var sky:String = lit ? Panel.select("sky").value : "off";
 		var procSky:Bool = lit && SampleSky.isProcedural(sky);
-		Panel.el("skySettings").hidden = !lit || iblKind;
+		Panel.el("skySettings").hidden = !lit || iblKind || toonKind;
 		for (id in ["normal","ibl","probe","normalScale","iblDiffuse","iblSpecular","roughnessOffset"])
 			Panel.input(id).disabled = !lit;
+		var toonExplicit:Bool = toonKind && lit;
+		for (id in ["toon","rim","outline","lightmap","vertexColor","custom","toonBands","toonThreshold","toonSoftness","rimStrength","outlineWidth","lightmapStrength","customShift"])
+			Panel.input(id).disabled = !toonExplicit;
 		var cloudsValue:String = Panel.select("clouds").value;
 		var sunValue:String = Panel.select("sunPreset").value;
 		var moonValue:String = Panel.select("moonPreset").value;
@@ -421,8 +498,21 @@ class GameStage extends Stage {
 		Panel.text("iblSpecularValue", iblSpecularPercent + "%");
 		Panel.text("roughnessOffsetValue", roughnessPercent + "%");
 		// 正交相机的背景射线彼此平行；六面、程序化、混合以及云/日月叠加渐变都需要透视相机。
+		var toonBandsPercent:Int = toonInt("toonBands", 2, 2, 4);
+		var toonThresholdPercent:Int = toonInt("toonThreshold", 35, 0, 100);
+		var toonSoftnessPercent:Int = toonInt("toonSoftness", 8, 0, 100);
+		var rimStrengthPercent:Int = toonInt("rimStrength", 80, 0, 200);
+		var outlineWidthPercent:Int = toonInt("outlineWidth", 20, 0, 80);
+		var lightmapStrengthPercent:Int = toonInt("lightmapStrength", 100, 0, 200);
+		var customShiftPercent:Int = toonInt("customShift", 12, 0, 100);
+		Panel.text("toonThresholdValue", toonThresholdPercent + "%");
+		Panel.text("toonSoftnessValue", toonSoftnessPercent + "%");
+		Panel.text("rimStrengthValue", rimStrengthPercent + "%");
+		Panel.text("outlineWidthValue", (outlineWidthPercent / 10) + " px");
+		Panel.text("lightmapStrengthValue", lightmapStrengthPercent + "%");
+		Panel.text("customShiftValue", customShiftPercent + "%");
 		var perspectiveOverlay:Bool = sky != "off" && (cloudsValue != "off" || sunValue != "off" || moonValue != "off");
-		var perspectiveSky:Bool = iblKind || sky == "cube" || SampleSky.isProcedural(sky) || sky == "blend" || perspectiveOverlay;
+		var perspectiveSky:Bool = iblKind || toonKind || sky == "cube" || SampleSky.isProcedural(sky) || sky == "blend" || perspectiveOverlay;
 		if (perspectiveSky) Panel.select("projection").value = "perspective";
 		Panel.select("projection").disabled = perspectiveSky;
 		Panel.select("yaw").disabled = !SampleSky.isRotatable(sky);
@@ -459,12 +549,24 @@ class GameStage extends Stage {
 			volumeCoverage:procSky && volumeValue != "off" ? coverageValue : 55,
 			normal:iblKind && Panel.input("normal").checked, ibl:iblKind && Panel.input("ibl").checked, probe:iblKind && Panel.input("probe").checked,
 			normalScale:iblKind ? normalScalePercent : 100, iblDiffuse:iblKind ? iblDiffusePercent : 100,
-			iblSpecular:iblKind ? iblSpecularPercent : 100, roughnessOffset:iblKind ? roughnessPercent : 0
+			iblSpecular:iblKind ? iblSpecularPercent : 100, roughnessOffset:iblKind ? roughnessPercent : 0,
+			toon:toonKind && Panel.input("toon").checked, rim:toonKind && Panel.input("rim").checked,
+			outline:toonKind && Panel.input("outline").checked, lightmap:toonKind && Panel.input("lightmap").checked,
+			vertexColor:toonKind && Panel.input("vertexColor").checked, custom:toonKind && Panel.input("custom").checked,
+			toonBands:toonKind ? toonBandsPercent : 2, toonThreshold:toonKind ? toonThresholdPercent : 35,
+			toonSoftness:toonKind ? toonSoftnessPercent : 8, rimStrength:toonKind ? rimStrengthPercent : 80,
+			outlineWidth:toonKind ? outlineWidthPercent : 20, lightmapStrength:toonKind ? lightmapStrengthPercent : 100,
+			customShift:toonKind ? customShiftPercent : 12
 		};
 		if (_world != null) {
 			var previous:CaseConfig = _world.config;
 			if (previous != null && _world.scene.environment != null && sameSceneSettings(previous, _config)) {
 				if (iblKind && _world.updateIbl(_config)) {
+					Panel.text("caseName", Cases.label(_config));
+					idleHint();
+					return;
+				}
+				if (toonKind && _world.updateToon(_config)) {
 					Panel.text("caseName", Cases.label(_config));
 					idleHint();
 					return;
@@ -506,6 +608,53 @@ class GameStage extends Stage {
 			return;
 		}
 		change();
+	}
+
+	/** 6.3 实时面板调参：只更新材质开关与参数，不重建场景、不重置镜头。 */
+	private function onToonInput():Void {
+		if (_config == null || _config.kind != "toon") return;
+		var bands:Int = toonInt("toonBands", 2, 2, 4);
+		var threshold:Int = toonInt("toonThreshold", 35, 0, 100);
+		var softness:Int = toonInt("toonSoftness", 8, 0, 100);
+		var rimValue:Int = toonInt("rimStrength", 80, 0, 200);
+		var outlineValue:Int = toonInt("outlineWidth", 20, 0, 80);
+		var lmValue:Int = toonInt("lightmapStrength", 100, 0, 200);
+		var shift:Int = toonInt("customShift", 12, 0, 100);
+		Panel.text("toonThresholdValue", threshold + "%");
+		Panel.text("toonSoftnessValue", softness + "%");
+		Panel.text("rimStrengthValue", rimValue + "%");
+		Panel.text("outlineWidthValue", (outlineValue / 10) + " px");
+		Panel.text("lightmapStrengthValue", lmValue + "%");
+		Panel.text("customShiftValue", shift + "%");
+		if (_phase != "idle" || _world == null) return;
+		_config.toon = Panel.input("toon").checked;
+		_config.rim = Panel.input("rim").checked;
+		_config.outline = Panel.input("outline").checked;
+		_config.lightmap = Panel.input("lightmap").checked;
+		_config.vertexColor = Panel.input("vertexColor").checked;
+		_config.custom = Panel.input("custom").checked;
+		_config.toonBands = bands;
+		_config.toonThreshold = threshold;
+		_config.toonSoftness = softness;
+		_config.rimStrength = rimValue;
+		_config.outlineWidth = outlineValue;
+		_config.lightmapStrength = lmValue;
+		_config.customShift = shift;
+		if (_world.updateToon(_config)) {
+			Panel.text("caseName", Cases.label(_config));
+			Panel.text("status", "已实时更新 6.3 材质参数，镜头保持不变。");
+			return;
+		}
+		change();
+	}
+
+	private function toonInt(id:String, fallback:Int, min:Int, max:Int):Int {
+		var element:js.html.Element = Panel.el(id);
+		if (element == null) return fallback;
+		var raw:String = cast Reflect.field(element, "value");
+		var parsed:Null<Int> = Std.parseInt(raw);
+		if (parsed == null) return fallback;
+		return parsed < min ? min : parsed > max ? max : parsed;
 	}
 
 	private function iblPercentValue(id:String):Int {
@@ -615,8 +764,10 @@ class GameStage extends Stage {
 			Panel.select("scope").value == "atmosphere" ? "6 项 P2 对照：相同镜头/前景比较夜景星空关开、日落大气关开与白天大气关开。" :
 			Panel.select("scope").value == "volume" ? "6 项 P3 对照：相同镜头/光照/地面比较无云、解析云与低/高体积云及云影。" :
 			Panel.select("scope").value == "ibl" ? "6 项固定对照，分别比较法线、环境漫射、镜面反射和局部探针。" :
+			Panel.select("scope").value == "toon" ? "7 项固定对照，从基础材质开始，逐项加入 6 个效果。" :
 			_config.kind == "sky" && !all ? "拖拽环视天空，选择 0 个材质球可单独观察背景。" :
 			_config.kind == "ibl" && !all ? (_config.count == 3 ? "左右面板采用相反的 X 缩放。可切换 CPU 与 GPU 蒙皮。" : "切换局部探针看左前球，切换法线贴图看前排金球。") :
+			_config.kind == "toon" && !all ? "查看两侧球体的色阶与轮廓。拖动自定义相位可旋转背板光环。" :
 			Panel.select("scope").value == "regions" ? "9 项固定对照，覆盖三种处理方式和三档预算。" :
 			_config.kind == "zones" && !all ? "采样时依次经过 A、B、C，再返回并卸载。" :
 			Panel.select("scope").value == "geometry" ? "20 项索引和提交方式对照，每项预热 2 秒。" :
@@ -660,6 +811,7 @@ class GameStage extends Stage {
 			case "atmosphere": Cases.atmosphereSuite(_config.gpuTimer);
 			case "volume": Cases.volumeSuite(_config.gpuTimer);
 			case "ibl": Cases.iblSuite(_config.gpuTimer);
+			case "toon": Cases.toonSuite(_config.gpuTimer);
 			default: [_config];
 		};
 		_index = 0;
@@ -759,6 +911,18 @@ class GameStage extends Stage {
 			iblAtlasWidth:stats.iblAtlasWidth, iblAtlasHeight:stats.iblAtlasHeight, iblAtlasBytes:stats.iblAtlasBytes,
 			iblBakeSamples:stats.iblBakeSamples, iblDiffuseReads:stats.iblDiffuseReads, iblSpecularReads:stats.iblSpecularReads,
 			iblWarning:stats.iblWarning,
+			toonRequested:Cases.toon(_world.config), rimRequested:Cases.rim(_world.config), outlineRequested:Cases.outline(_world.config),
+			lightmapRequested:Cases.lightmap(_world.config), vertexColorRequested:Cases.vertexColor(_world.config), customRequested:Cases.custom(_world.config),
+			toonBandsRequested:Cases.toonBands(_world.config), toonThresholdRequested:Cases.toonThreshold(_world.config),
+			toonSoftnessRequested:Cases.toonSoftness(_world.config), rimStrengthRequested:Cases.rimStrength(_world.config),
+			outlineWidthRequested:Cases.outlineWidth(_world.config), lightmapStrengthRequested:Cases.lightmapStrength(_world.config),
+			customShiftRequested:Cases.customShift(_world.config),
+			customRequestedMeshes:stats.customRequestedMeshes, customShadedMeshes:stats.customShadedMeshes, customWarning:stats.customWarning,
+			toonMeshes:stats.toonMeshes, rimMeshes:stats.rimMeshes, vertexColorMeshes:stats.vertexColorMeshes, uv1Meshes:stats.uv1Meshes,
+			lightmapRequestedMeshes:stats.lightmapRequestedMeshes, lightmapMeshes:stats.lightmapMeshes,
+			lightmapTextureReads:stats.lightmapTextureReads, lightmapWarning:stats.lightmapWarning,
+			outlineRequestedMeshes:stats.outlineRequestedMeshes, outlineDrawCalls:stats.outlineDrawCalls, outlineTriangles:stats.outlineTriangles,
+			outlineWarning:stats.outlineWarning, extensionWarning:stats.extensionWarning,
 			device:caps == null ? null : {
 				textureSlots:caps.textureSlots, vertexUniformVectors:caps.vertexUniformVectors, maxTextureSize:caps.maxTextureSize,
 				maxCubeMapSize:caps.maxCubeMapSize, maxRenderbufferSize:caps.maxRenderbufferSize, maxShadowSize:caps.maxShadowSize,
@@ -792,6 +956,15 @@ class GameStage extends Stage {
 			signature += Json.stringify(["lighting62", Cases.normal(c), Cases.ibl(c), Cases.probe(c), Cases.normalScale(c),
 				Cases.iblDiffuse(c), Cases.iblSpecular(c), Cases.roughnessOffset(c), stats.iblMode, stats.normalMappedMeshes > 0,
 				stats.iblProbeMeshes > 0, stats.normalWarning != null, stats.iblWarning != null, stats.iblAtlasWidth, stats.iblBakeSamples]);
+		}
+		if (Cases.toonSuiteCase(c) || Cases.toon(c) || Cases.rim(c) || Cases.outline(c) || Cases.lightmap(c) || Cases.vertexColor(c) || Cases.custom(c)
+			|| Cases.toonBands(c) != 2 || Cases.toonThreshold(c) != 35 || Cases.toonSoftness(c) != 8 || Cases.rimStrength(c) != 80
+			|| Cases.outlineWidth(c) != 20 || Cases.lightmapStrength(c) != 100 || Cases.customShift(c) != 12) {
+			signature += Json.stringify(["material63", Cases.toon(c), Cases.rim(c), Cases.outline(c), Cases.lightmap(c), Cases.vertexColor(c),
+				Cases.custom(c), Cases.toonBands(c), Cases.toonThreshold(c), Cases.toonSoftness(c), Cases.rimStrength(c), Cases.outlineWidth(c),
+				Cases.lightmapStrength(c), Cases.customShift(c), stats.customShadedMeshes > 0, stats.toonMeshes > 0, stats.rimMeshes > 0,
+				stats.vertexColorMeshes > 0, stats.uv1Meshes > 0, stats.lightmapMeshes > 0, stats.outlineDrawCalls, stats.customWarning != null,
+				stats.lightmapWarning != null, stats.outlineWarning != null, stats.extensionWarning != null]);
 		}
 		if (!Cases.skyExtended(c) && c.lighting && c.sky != null && c.sky != "off") {
 			// 旧天空设置保持旧签名；实际模式未按请求生效或出现回退时附加实际信息，避免误比。

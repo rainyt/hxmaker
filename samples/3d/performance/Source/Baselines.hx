@@ -108,6 +108,22 @@ class Baselines {
 				if (Reflect.hasField(r.runtime, "iblWarning") && r.runtime.iblWarning != null)
 					detail += " · IBL 降级：" + r.runtime.iblWarning;
 			}
+			if (c.kind == "toon" || Cases.toon(c) || Cases.rim(c) || Cases.outline(c) || Cases.lightmap(c) || Cases.vertexColor(c) || Cases.custom(c)) {
+				detail += " · Toon/边缘/描边/Lightmap/顶点色/自定义 "
+					+ (Cases.toon(c) ? "开" : "关") + "/" + (Cases.rim(c) ? "开" : "关") + "/" + (Cases.outline(c) ? "开" : "关")
+					+ "/" + (Cases.lightmap(c) ? "开" : "关") + "/" + (Cases.vertexColor(c) ? "开" : "关") + "/" + (Cases.custom(c) ? "开" : "关");
+			}
+			if ((c.kind == "toon" || Cases.toon(c) || Cases.rim(c) || Cases.outline(c) || Cases.lightmap(c) || Cases.vertexColor(c) || Cases.custom(c))
+				&& Reflect.hasField(r.runtime, "outlineDrawCalls") && r.runtime.outlineDrawCalls != null) {
+				detail += " · 实际 Toon " + Std.string(r.runtime.toonMeshes ?? 0) + " · 描边 " + Std.string(r.runtime.outlineDrawCalls ?? 0) + " 次/"
+					+ Std.string(r.runtime.outlineTriangles ?? 0) + " 三角形";
+				if (Reflect.hasField(r.runtime, "customWarning") && r.runtime.customWarning != null)
+					detail += " · 自定义降级：" + r.runtime.customWarning;
+				if (Reflect.hasField(r.runtime, "lightmapWarning") && r.runtime.lightmapWarning != null)
+					detail += " · Lightmap 降级：" + r.runtime.lightmapWarning;
+				if (Reflect.hasField(r.runtime, "outlineWarning") && r.runtime.outlineWarning != null)
+					detail += " · 描边降级：" + r.runtime.outlineWarning;
+			}
 			if (c.spatial) detail += " · 空间索引";
 			if (c.lod) detail += " · 几何 LOD";
 			if (c.pose == "lod") detail += " · 动画降频";

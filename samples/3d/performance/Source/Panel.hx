@@ -50,11 +50,11 @@ class Panel {
 		for (i in 0...Cases.kinds.length) option("kind", Cases.kinds[i], Cases.names[i]);
 		_ms.push("　资源回收与计量");
 		rows("timings", _ms);
-		rows("draw", ["主场景 / 阴影","天空 / 粒子 / 泛光","合批节省 / 多纹理批次","网格程序 / 纹理绑定","二维绘制估计","阴影图","索引 / 实例绘制","静态批次"]);
+		rows("draw", ["主场景 / 阴影","天空 / 粒子 / 泛光","合批节省 / 多纹理批次","网格程序 / 纹理绑定","二维绘制估计","阴影图","索引 / 实例绘制","静态批次","描边提交 / 三角形"]);
 		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO","驻留顶点","硬件 / 回退实例",
 			"索引检测 / 跳过物件","索引重建 / 更新叶块","降档物件 / 减少三角形","姿态计算 / 复用 / 跳过"]);
 		rows("buffers", ["顶点缓冲 / 纹理数量","顶点缓冲 MiB","纹理含多级贴图 MiB","效果目标 MiB","顶点上传 KiB/帧","纹理上传 KiB/帧","索引 / 实例 KiB","两类上传 B/帧"]);
-		rows("qualityPanel", ["请求 / 实际档位","实际阴影 / 局部光","泛光 / 实例路径","GPU 计时状态","设备推荐档","纹理槽 / 顶点 uniform","纹理上限 / 阴影上限","VAO / 实例化 / 32 位索引","能力探测","天空模式 / 混合 / 云档","背景采样 / 日月 / 降级","实际星空 / 大气档","体积云请求 / 实际","积分步数 / 采样上限","云影请求 / 实际","法线请求 / 实际网格","法线读取 / 降级","IBL 请求 / 实际路径","IBL 全局 / 探针网格","IBL 图集尺寸 / 字节","预滤参数 / 读取预算","IBL 降级"]);
+		rows("qualityPanel", ["请求 / 实际档位","实际阴影 / 局部光","泛光 / 实例路径","GPU 计时状态","设备推荐档","纹理槽 / 顶点 uniform","纹理上限 / 阴影上限","VAO / 实例化 / 32 位索引","能力探测","天空模式 / 混合 / 云档","背景采样 / 日月 / 降级","实际星空 / 大气档","体积云请求 / 实际","积分步数 / 采样上限","云影请求 / 实际","法线请求 / 实际网格","法线读取 / 降级","IBL 请求 / 实际路径","IBL 全局 / 探针网格","IBL 图集尺寸 / 字节","预滤参数 / 读取预算","IBL 降级","Toon / 边缘光网格","顶点色 / UV1 网格","Lightmap 请求 / 实际网格","Lightmap 读取 / 降级","自定义请求 / 实际网格","自定义 / 扩展降级","描边请求 / 实际 draw","描边三角形 / 降级"]);
 		scaleView();
 		Browser.window.addEventListener("resize", onResize);
 	}
@@ -165,6 +165,7 @@ class Panel {
 		text("draw5", p.shadowSize == 0 ? "未启用" : p.shadowSize + (s.shadowCached ? " · 复用" : " · 更新"));
 		text("draw6", s.indexedDrawCalls + " / " + s.instancedDrawCalls);
 		text("draw7", Std.string(s.staticBatches));
+		text("draw8", s.outlineDrawCalls + " / " + s.outlineTriangles);
 		text("path", s.fallbackInstances > 0 ? "逐实例回退" : s.instancedDrawCalls > 0 ? 'GPU 实例 × ${s.hardwareInstances}' :
 			s.staticBatches > 0 ? '静态合批 × ${s.staticBatches}' : s.indexedDrawCalls > 0 ? "索引绘制" : "");
 		text("nodes0", s.visibleMeshes + " / " + s.culledMeshes);
@@ -226,6 +227,14 @@ class Panel {
 		text("qualityPanel19", (s.iblAtlasWidth > 0 ? s.iblAtlasWidth + "×" + s.iblAtlasHeight : "—") + " / " + fmt(s.iblAtlasBytes / 1024, 1) + " KiB");
 		text("qualityPanel20", s.iblBakeSamples + " / 漫射 " + s.iblDiffuseReads + " · 镜面 " + s.iblSpecularReads);
 		text("qualityPanel21", s.iblWarning ?? "正常");
+		text("qualityPanel22", s.toonMeshes + " / " + s.rimMeshes);
+		text("qualityPanel23", s.vertexColorMeshes + " / " + s.uv1Meshes);
+		text("qualityPanel24", s.lightmapRequestedMeshes + " / " + s.lightmapMeshes);
+		text("qualityPanel25", (s.lightmapTextureReads > 0 ? "1 次/像素" : "0 次") + (s.lightmapWarning != null ? " · " + s.lightmapWarning : ""));
+		text("qualityPanel26", s.customRequestedMeshes + " / " + s.customShadedMeshes);
+		text("qualityPanel27", s.customWarning ?? s.extensionWarning ?? "正常");
+		text("qualityPanel28", s.outlineRequestedMeshes + " / " + s.outlineDrawCalls);
+		text("qualityPanel29", s.outlineTriangles + " 三角形" + (s.outlineWarning != null ? " · " + s.outlineWarning : ""));
 		text("routeStage", _route + (_budget < 0 ? " · 原有策略" : " · 预算 " + _budget + " MiB"));
 		text("activeBytes", mib(s.activeBytes) + " MiB");
 		text("idleBytes", mib(s.idleBytes) + " MiB");

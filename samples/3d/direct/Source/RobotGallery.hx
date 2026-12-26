@@ -11,6 +11,7 @@ import hx.geometry3d.Geometry3D;
 import hx.effect3d.ParticleSystem3D;
 import hx.effect3d.Trail3D;
 import hx.geom.Matrix3D;
+import hx.material3d.Material3D;
 import hx.material3d.Texture3D;
 
 /** 三个实例共用一份模型，分别维护姿态、挂件和播放状态。 */
@@ -30,6 +31,9 @@ class RobotGallery extends Node3D {
 	private var _notify:String->Void;
 	private var _normalTexture:Texture3D;
 	private var _normalScale:Float = 1;
+	private var _toonOn:Bool = false;
+	private var _rimOn:Bool = false;
+	private var _outlineOn:Bool = false;
 
 	public function new(notify:String->Void) {
 		super();
@@ -69,6 +73,7 @@ class RobotGallery extends Node3D {
 					mesh.material.normalTexture = _normalTexture;
 					mesh.material.normalScale = _normalScale;
 				}
+				styleMaterial(mesh);
 			}
 			addChild(model);
 			_models.push(model);
@@ -105,6 +110,42 @@ class RobotGallery extends Node3D {
 			}
 		}
 		_notify("法线贴图已应用到蒙皮角色，可与几何法线对照。");
+	}
+
+
+	/** 显式启用蒙皮对象上的 Toon / 边缘光 / 描边，用于直绘示例对照；默认关闭不影响 PBR。 */
+	public function applyStyle(toonOn:Bool, rimOn:Bool, outlineOn:Bool):Void {
+		_toonOn = toonOn;
+		_rimOn = rimOn;
+		_outlineOn = outlineOn;
+		for (model in _models) for (mesh in model.meshes) styleMaterial(mesh);
+		if (toonOn || rimOn || outlineOn) _notify("已开启蒙皮模型的扩展材质，可切换动作和蒙皮方式。");
+	}
+
+	private function styleMaterial(mesh:Mesh3D):Void {
+		if (!(_toonOn || _rimOn || _outlineOn)) return;
+		var material:Material3D = mesh.material;
+		if (_toonOn) {
+			material.toon = true;
+			material.toonBands = 3;
+			material.toonThreshold = 0.4;
+			material.toonSoftness = 0.07;
+			material.toonShadowColor = 0x3d3f78;
+			material.toonLightColor = 0xffdfb8;
+			material.toonSpecular = 0.08;
+			material.toonSpecularThreshold = 0.965;
+		}
+		if (_rimOn) {
+			material.rim = true;
+			material.rimColor = 0x66e5f2;
+			material.rimStrength = 0.14;
+			material.rimPower = 3.4;
+		}
+		if (_outlineOn) {
+			material.outline = true;
+			material.outlineColor = 0x10131f;
+			material.outlineWidth = 2.2;
+		}
 	}
 
 	public function animate(dt:Float, particles:ParticleSystem3D):Void {

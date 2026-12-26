@@ -120,6 +120,29 @@ class LightingPanel extends Box {
 			_probe.bake();
 			scene.addReflectionProbe(_probe);
 		}
+		var toonQuery:Bool = SafeWeb.query("toon") == "on";
+		var lightmapQuery:Bool = SafeWeb.query("lightmap") == "on";
+		var vertexColorQuery:Bool = SafeWeb.query("vertexColor") == "on";
+		var customQuery:Bool = SafeWeb.query("custom") == "on";
+		if (lightmapQuery || vertexColorQuery || customQuery) {
+			var stage:Mesh3D = new Mesh3D(SampleToon.floorGeometry(10.0, 8.0), 0xffffff);
+			stage.rotationX = -90;
+			stage.y = -1.60;
+			stage.castShadow = false;
+			stage.pickable = false;
+			stage.material.metallic = 0;
+			stage.material.roughness = 0.6;
+			stage.material.toon = toonQuery;
+			stage.material.useVertexColor = vertexColorQuery;
+			if (lightmapQuery) {
+				stage.material.lightmapTexture = SampleToon.lightmapTexture();
+				stage.material.lightmapUV = 1;
+				stage.material.lightmapStrength = 0.95;
+			}
+			if (customQuery) SampleToon.applyCustom(stage.material, 0.2);
+			_featureMeshes.push(stage);
+			scene.addChild(stage);
+		}
 		if (_iblEnabled || _normalEnabled || _probeEnabled) {
 			var geometry:Geometry3D = SampleIBL.uvSphere(0.62, 40, 22);
 			for (i in 0...2) {

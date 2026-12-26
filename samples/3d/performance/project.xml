@@ -1,0 +1,16 @@
+<project>
+    <meta title="hxmaker 三维性能实验室" package="hxmaker.examples.performance" version="1.0.0"/>
+    <app main="Main" file="performance3d" path="Export"/>
+    <haxedef name="hxmaker_3d"/>
+    <haxedef name="hxmaker_3d_profile"/>
+    <haxelib name="hxmaker-openfl"/>
+    <haxelib name="spine-haxe"/>
+    <haxelib name="actuate"/>
+    <source path="../../../src"/>
+    <source path="../shared"/>
+    <source path="Source"/>
+    <assets path="../direct/Assets/robot.glb" rename="assets/robot.glb"/>
+    <template path="Web/index.html" rename="index.html" if="html5"/>
+    <template path="Web/panel.css" rename="panel.css" if="html5"/>
+    <window width="960" height="540" background="#0b1521" hardware="true" depth-buffer="true" stencil-buffer="true" allow-high-dpi="false"/>
+</project>

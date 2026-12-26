@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>hxmaker · 3D 性能实验室</title>
+<link rel="stylesheet" href="./panel.css">
+::foreach linkedLibraries::<script src="::__current__::"></script>
+::end::<script src="./::APP_FILE::.js"></script>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg width="37" height="40" viewBox="0 0 38 40" fill="none"><path fill="#51dec3" d="M1 9 18 0l17 9-17 9z"/><path fill="#1a988b" d="M1 13l15 8v18L1 30z"/><path fill="#89f3df" d="M20 21l15-8v17l-15 9z"/></svg>hxmaker</div>
+<h1>3D 性能实验室</h1>
+<div class="spacer"></div><span class="tag" id="api">初始化</span>
+<button id="export" disabled>↓　导出 JSON</button>
+</header>
+<div class="workspace">
+<section class="view">
+<div class="viewbar"><span id="live"><i></i>实时预览</span><strong id="caseName">加载场景</strong><span class="spacer"></span><small id="path"></small><small id="resolution">—</small><span id="cameraHint">拖拽旋转 · 滚轮/双指缩放</span><button class="text" id="resetView" disabled>复位镜头</button></div>
+<div id="surface"><div id="stage"></div></div>
+<div class="strip">
+<div><span>帧率 <small>FPS</small></span><b id="fps">—</b></div>
+<div><span>帧间隔 <small>ms</small></span><b id="frame">—</b></div>
+<div><span>3D 绘制 <small>次</small></span><b id="calls">—</b></div>
+<div><span>显存估算 <small>MiB</small></span><b id="memory">—</b></div>
+</div>
+</section>
+<section class="configure">
+<div class="head"><h2>负载配置</h2><button id="reset" class="text" disabled>恢复默认</button></div>
+<fieldset id="options" disabled>
+<div class="pair">
+<label>场景<select id="kind"></select></label>
+<label>几何提交<select id="drawMode"><option value="plain">逐个网格</option><option value="instance">GPU 实例化</option><option value="static">静态合批</option></select></label>
+</div>
+<div id="regionSettings" hidden>
+<div class="pair">
+<label>区块处理<select id="regionMode"><option value="camera">仅移动相机</option><option value="hide">隐藏离屏区块</option><option value="detach">移除后重挂</option></select></label>
+<label>显存软预算<select id="budget"><option value="-1">原有策略</option><option value="0">不保留闲置</option><option value="1">1 MiB</option><option value="2">2 MiB</option><option value="4">4 MiB</option><option value="8">8 MiB</option></select></label>
+</div>
+<div class="pair">
+<label>闲置保留帧数<select id="hold"><option>0</option><option>30</option><option>120</option><option>600</option><option>1800</option></select></label>
+<label>手动预览<select id="station"><option value="0">区块 A</option><option value="2">区块 B</option><option value="4">区块 C</option><option value="9">全部卸载</option></select></label>
+</div>
+</div>
+<div class="pair" id="geometrySettings">
+<label>顶点复用<select id="indexed"><option value="yes">索引缓冲</option><option value="no">展开顶点</option></select></label>
+<label>区块边长<select id="chunk"><option value="0">不分块</option><option value="8">8 格</option><option value="16">16 格</option><option value="32">32 格</option><option value="64">64 格</option></select></label>
+</div>
+<div class="pair">
+<label id="countLabel"><span id="unit">角色数量</span><select id="count"></select></label>
+<label>阴影分辨率<select id="shadow"><option value="0">关闭</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></label>
+</div>
+<div class="pair">
+<label>画质档位<select id="quality"><option value="default">默认（不限制）</option><option value="auto">自动（按设备）</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label>
+<label>局部光源<select id="lights"><option value="0">关闭</option><option value="1" selected>1 盏</option><option value="2">2 盏</option></select></label>
+</div>
+<div class="pair" id="modelSettings">
+<label>合批策略<select id="batch"><option value="multi">多纹理</option><option value="material">同材质</option><option value="off">关闭</option></select></label>
+<label>蒙皮方式<select id="skin"><option value="gpu">优先 GPU</option><option value="cpu">强制 CPU</option></select></label>
+</div>
+<div id="skySettings">
+<div class="pair">
+<label>天空背景<select id="sky"><option value="off">关闭</option><option value="gradient">渐变天空</option><option value="cube">六面天空盒</option><option value="procedural">程序化天空</option><option value="blend">双六面混合</option><option value="night">夜空</option><option value="sunset">日落</option><option value="day">白天</option></select></label>
+<label>天空旋转<select id="yaw"><option value="0">0°</option><option value="45">45°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+</div>
+<div class="pair">
+<label>混合权重 <span id="mixValue">0%</span><input type="range" id="mix" min="0" max="100" step="1" value="0"></label>
+<label>动态云层<select id="clouds"><option value="off">关闭</option><option value="low">低</option><option value="high">高</option></select></label>
+</div>
+<div class="pair">
+<label>太阳预设<select id="sunPreset"><option value="off">关闭</option><option value="follow">跟随主光</option><option value="noon">正午</option><option value="dusk">黄昏</option></select></label>
+<label>月亮预设<select id="moonPreset"><option value="off">关闭</option><option value="night">夜晚</option><option value="follow">跟随主光</option></select></label>
+</div>
+<div class="pair">
+<label>星空密度 <span id="starDensityValue">55%</span><input type="range" id="starDensity" min="0" max="100" step="1" value="55"></label>
+<label>太阳高度（°）<input type="number" id="sunHeight" min="-90" max="90" step="1" placeholder="按预设"></label>
+</div>
+<div class="checks">
+<label><input type="checkbox" id="stars">可控星空</label>
+<label><input type="checkbox" id="atmosphere">轻量大气</label>
+</div>
+<div class="pair">
+<label>体积云<select id="volume"><option value="off">关闭</option><option value="low">低档 · 4 次采样</option><option value="high">高档 · 8 次采样</option></select></label>
+<label>体积覆盖 <span id="volumeCoverageValue">55%</span><input type="range" id="volumeCoverage" min="0" max="100" step="1" value="55"></label>
+</div>
+<div class="checks">
+<label><input type="checkbox" id="cloudShadow">体积云影</label>
+</div>
+</div>
+<div id="iblSettings" hidden>
+<div class="checks">
+<label><input type="checkbox" id="normal" checked>法线贴图</label>
+<label><input type="checkbox" id="ibl" checked>全局 IBL</label>
+<label><input type="checkbox" id="probe" checked>局部反射探针</label>
+</div>
+<div class="pair">
+<label>法线强度 <span id="normalScaleValue">100%</span><input type="range" id="normalScale" min="0" max="200" step="5" value="100"></label>
+<label>粗糙度偏移 <span id="roughnessOffsetValue">0%</span><input type="range" id="roughnessOffset" min="-50" max="50" step="5" value="0"></label>
+</div>
+<div class="pair">
+<label>IBL 漫射 <span id="iblDiffuseValue">100%</span><input type="range" id="iblDiffuse" min="0" max="200" step="5" value="100"></label>
+<label>IBL 镜面 <span id="iblSpecularValue">100%</span><input type="range" id="iblSpecular" min="0" max="200" step="5" value="100"></label>
+</div>
+</div>
+<div class="pair" id="viewSettings">
+<label>相机投影<select id="projection"><option value="ortho">正交</option><option value="perspective">透视</option></select></label>
+<label id="poseSettings">动画姿态<select id="pose"><option value="full">逐帧采样</option><option value="lod">按距离降频</option><option value="sync">同步 · 独立计算</option><option value="shared">同步 · 复用姿态</option></select></label>
+</div>
+<div class="checks">
+<label id="spatialSetting"><input type="checkbox" id="spatial">空间索引</label>
+<label id="lodSetting"><input type="checkbox" id="lod">几何 LOD</label>
+<label><input type="checkbox" id="animation" checked>动态更新</label>
+<label><input type="checkbox" id="lighting" checked>实时光照</label>
+<label><input type="checkbox" id="bloom">泛光</label>
+<label><input type="checkbox" id="gpuTimer" checked>GPU 计时</label>
+</div>
+<div class="pair">
+<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option><option value="regions">跨区对照</option><option value="spatial">5.5 性能对照</option><option value="quality">5.6 画质对照</option><option value="sky">6.1 天空对照</option><option value="atmosphere">6.1 P2 星空与大气</option><option value="volume">6.1 P3 体积云对照</option><option value="ibl">6.2 法线 / IBL 对照</option></select></label>
+<label>每项时长<select id="duration"><option value="5">5 秒</option><option value="15" selected>15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="1800">30 分钟</option></select></label>
+</div>
+</fieldset>
+<div class="actions"><button id="run" disabled>▶　开始采样</button>
+<div class="track"><div id="progress"></div></div>
+<div class="tip" id="status" role="status">正在准备模型与设备…</div></div>
+</section>
+</div>
+<div id="warning" hidden></div>
+<section id="cachePanel">
+<div class="head"><h2>GPU 资源驻留</h2><span id="routeStage"></span><span class="spacer"></span><button id="rebind" disabled>重新挂接</button><button id="restore" disabled>模拟上下文恢复</button></div>
+<div class="memoryBar"><div id="busyBar"></div><div id="idleBar"></div></div>
+<div class="cacheMetrics">
+<div>使用中<b id="activeBytes">—</b></div><div>闲置保留<b id="idleBytes">—</b></div>
+<div>超出预算<b id="excess">—</b></div><div>创建 / 释放<b id="churn">—</b></div>
+<div>重新上传 / 淘汰<b id="evictions">—</b></div><div>状态查询 / 帧<b id="queries">—</b></div>
+</div>
+<small>资源事件按当前预览累计，状态查询取最近帧均值。模拟恢复只影响本页面的 WebGL 画布。</small>
+</section>
+<div class="workspace second">
+<section class="plot">
+<div class="head"><h2>帧耗时趋势</h2><div class="legend"><span>帧间隔</span><span>CPU 渲染</span><span>GPU</span></div></div>
+<canvas id="chart" width="760" height="154"></canvas>
+<div class="plotfooter"><span id="tail">等待连续帧</span><small>最近 120 帧 · ms</small></div>
+</section>
+<section class="cpu">
+<div class="head"><h2>分阶段耗时</h2><small>滚动均值 · ms</small></div>
+<div id="timings" class="rows"></div>
+</section>
+</div>
+<div class="details">
+<section><h2>渲染提交</h2><div id="draw" class="rows"></div></section>
+<section><h2>场景与裁剪</h2><div id="nodes" class="rows"></div></section>
+<section><h2>资源与上传</h2><div id="buffers" class="rows"></div></section>
+<section><h2>画质与设备</h2><div id="qualityPanel" class="rows"></div></section>
+</div>
+<section class="history">
+<div class="head"><h2>本机基线</h2><small id="historyInfo">同配置自动对比上一条结果</small></div>
+<div class="tablewrap"><table><thead><tr><th>采样时间</th><th>场景 / 负载</th><th>帧数</th><th>FPS</th><th>P95 帧间隔</th><th>CPU 渲染</th><th>GPU</th><th>峰值显存</th><th>重传 / 淘汰</th><th>P95 变化</th></tr></thead><tbody id="history"></tbody></table></div>
+<div id="empty">尚无采样记录。完成一次采样后，可在这里比较并导出结果。</div>
+</section>
+<footer><span id="build"></span><span>显存为三维资源估算值，CPU 分项存在包含关系。</span></footer>
+</main>
+<script>lime.embed("::APP_FILE::", "stage", 960, 540, {parameters:{}});</script>
+</body>
+</html>

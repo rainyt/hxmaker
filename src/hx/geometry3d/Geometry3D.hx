@@ -45,13 +45,84 @@ class Geometry3D {
 		}
 		return _normals;
 	}
+
+	/** 按需生成并缓存切线：以 UV 导数面积加权，Gram-Schmidt 正交化并由 bitangent 决定 w 手性。 */
+	public function ensureTangents():Array<Float> {
+		if (tangents != null || uvs == null) return tangents;
+		var count:Int = vertexCount;
+		var result:Array<Float> = [for (_ in 0...count * 4) 0.0];
+		var acc:Array<Float> = [for (_ in 0...count * 3) 0.0];
+		var accB:Array<Float> = [for (_ in 0...count * 3) 0.0];
+		for (triangle in 0...Std.int(elementCount / 3)) {
+			var t:Int = triangle * 3;
+			var ia:Int = indexAt(t), ib:Int = indexAt(t + 1), ic:Int = indexAt(t + 2);
+			var a:Int = ia * 4, b:Int = ib * 4, c:Int = ic * 4;
+			var e1x:Float = _data[b] - _data[a], e1y:Float = _data[b + 1] - _data[a + 1], e1z:Float = _data[b + 2] - _data[a + 2];
+			var e2x:Float = _data[c] - _data[a], e2y:Float = _data[c + 1] - _data[a + 1], e2z:Float = _data[c + 2] - _data[a + 2];
+			var au:Int = ia * 2, bu:Int = ib * 2, cu:Int = ic * 2;
+			var du1:Float = uvs[bu] - uvs[au], dv1:Float = uvs[bu + 1] - uvs[au + 1];
+			var du2:Float = uvs[cu] - uvs[au], dv2:Float = uvs[cu + 1] - uvs[au + 1];
+			var det:Float = du1 * dv2 - du2 * dv1;
+			if (!(Math.abs(det) > 1e-12)) continue;
+			var r:Float = det < 0 ? -1 : 1;
+			var sx:Float = (e1x * dv2 - e2x * dv1) * r;
+			var sy:Float = (e1y * dv2 - e2y * dv1) * r;
+			var sz:Float = (e1z * dv2 - e2z * dv1) * r;
+			var bx:Float = (e2x * du1 - e1x * du2) * r;
+			var by:Float = (e2y * du1 - e1y * du2) * r;
+			var bz:Float = (e2z * du1 - e1z * du2) * r;
+			for (corner in 0...3) {
+				var id:Int = corner == 0 ? ia : corner == 1 ? ib : ic;
+				var k:Int = id * 3;
+				acc[k] += sx;
+				acc[k + 1] += sy;
+				acc[k + 2] += sz;
+				accB[k] += bx;
+				accB[k + 1] += by;
+				accB[k + 2] += bz;
+			}
+		}
+		var normals:Array<Float> = normals();
+		for (i in 0...count) {
+			var p:Int = i * 3;
+			var nx:Float = normals[p], ny:Float = normals[p + 1], nz:Float = normals[p + 2];
+			var nlen:Float = Math.sqrt(nx * nx + ny * ny + nz * nz);
+			if (!(nlen > 1e-12)) { nx = 0; ny = 0; nz = 1; }
+			else { nx /= nlen; ny /= nlen; nz /= nlen; }
+			var tx:Float = acc[p], ty:Float = acc[p + 1], tz:Float = acc[p + 2];
+			var d:Float = nx * tx + ny * ty + nz * tz;
+			tx -= nx * d; ty -= ny * d; tz -= nz * d;
+			var len:Float = Math.sqrt(tx * tx + ty * ty + tz * tz);
+			if (!(len > 1e-10)) {
+				// 无有效 UV 梯度时输出零切线，片元着色器沿用几何法线。
+				continue;
+			}
+			tx /= len; ty /= len; tz /= len;
+			// 由法线与切线叉积反推切线空间 bitangent 方向，与累加 UV 导数的 bitangent 符号比较。
+			var bx:Float = ny * tz - nz * ty;
+			var by:Float = nz * tx - nx * tz;
+			var bz:Float = nx * ty - ny * tx;
+			var ux:Float = accB[p], uy:Float = accB[p + 1], uz:Float = accB[p + 2];
+			var handed:Float = (bx * ux + by * uy + bz * uz) < 0 ? -1 : 1;
+			var o:Int = i * 4;
+			result[o] = tx;
+			result[o + 1] = ty;
+			result[o + 2] = tz;
+			result[o + 3] = handed;
+		}
+		tangents = result;
+		return tangents;
+	}
+
 	public var uvs(default, null):Array<Float>;
+	/** 可选的显式切线 xyz 与手性 w；缺省为 null，首次法线贴图上传时按需生成缓存。 */
+	public var tangents(default, null):Array<Float>;
 	/** 每顶点四个关节索引和四个权重，上传和动画共享只读数据。 */
 	public var influences(default, null):Array<Float>;
 	public var vertexCount(default, null):Int;
 	public var bounds(default, null):Bounds3D;
 
-	public function new(vertices:Array<Float>, uvs:Array<Float> = null, influences:Array<Float> = null, normals:Array<Float> = null, indices:Array<Int> = null) {
+	public function new(vertices:Array<Float>, uvs:Array<Float> = null, influences:Array<Float> = null, normals:Array<Float> = null, indices:Array<Int> = null, tangents:Array<Float> = null) {
 		if (vertices == null || vertices.length == 0 || vertices.length % 4 != 0)
 			throw "几何数据必须由完整三角形组成";
 		elementCount = indices == null ? Std.int(vertices.length / 4) : indices.length;
@@ -83,7 +154,9 @@ class Geometry3D {
 		if (uvs != null && uvs.length != vertexCount * 2) throw "三维纹理坐标数量不匹配";
 		if (influences != null && influences.length > 0 && influences.length != vertexCount * 8) throw "关节权重数量不匹配";
 		if (normals != null && normals.length != vertexCount * 3) throw "三维法线数量不匹配";
+		if (tangents != null && tangents.length != vertexCount * 4) throw "三维切线数量不匹配";
 		_normals = normals;
+		this.tangents = tangents;
 		this.uvs = uvs;
 		this.influences = influences != null && influences.length > 0 ? influences : null;
 	}

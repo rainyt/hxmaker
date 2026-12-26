@@ -250,7 +250,6 @@ class GlbParser {
 			var textureIndex:Int = readMaterialTexture(pbr, "baseColorTexture");
 			var metallicRoughnessTexture:Int = readMaterialTexture(pbr, "metallicRoughnessTexture");
 			var normalTexture:Int = readMaterialTexture(material, "normalTexture");
-			if (normalTexture >= 0) warn("当前使用几何法线，未应用切线空间法线贴图。");
 			var occlusionTexture:Int = readMaterialTexture(material, "occlusionTexture");
 			var emissiveTexture:Int = readMaterialTexture(material, "emissiveTexture");
 			var normalScale:Float = number(field(material, "normalTexture"), "scale", 1);

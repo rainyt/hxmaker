@@ -119,6 +119,25 @@ class RenderStats3D {
 	/** 天空降级或回退原因。 */
 	public var skyWarning(default, null):String;
 
+	/** 法线贴图请求与 6.2 实际路径统计；与渲染队列分离，深度/无光照 pass 不计入。 */
+	public var normalRequestedMeshes(default, null):Int = 0;
+	public var normalMappedMeshes(default, null):Int = 0;
+	public var normalTextureReads(default, null):Int = 0;
+	public var normalWarning(default, null):String;
+	/** 全局 IBL / 局部探针请求、实际路径、图集大小与每像素采样预算。 */
+	public var iblRequested(default, null):Bool = false;
+	public var iblActive(default, null):Bool = false;
+	public var iblMode(default, null):String = "off";
+	public var iblProbeMeshes(default, null):Int = 0;
+	public var iblGlobalMeshes(default, null):Int = 0;
+	public var iblAtlasWidth(default, null):Int = 0;
+	public var iblAtlasHeight(default, null):Int = 0;
+	public var iblAtlasBytes(default, null):Float = 0;
+	public var iblBakeSamples(default, null):Int = 0;
+	public var iblDiffuseReads(default, null):Int = 0;
+	public var iblSpecularReads(default, null):Int = 0;
+	public var iblWarning(default, null):String;
+
 	@:noCompletion public inline function recordDevice(value:DeviceCapabilities3D):Void {
 		device = value;
 	}
@@ -140,6 +159,28 @@ class RenderStats3D {
 		skyCloudShadow = cloudShadow;
 		skyCloudShadowReads = cloudShadowReads;
 		skyWarning = warning;
+	}
+
+
+	@:noCompletion public function recordMaterials(normalRequested:Int, normalMapped:Int, normalReads:Int, normalWarning:String,
+			iblRequested:Bool, iblMode:String, iblProbe:Int, iblGlobal:Int, atlasWidth:Int, atlasHeight:Int, atlasBytes:Float,
+			bakeSamples:Int, diffuseReads:Int, specularReads:Int, iblWarning:String):Void {
+		this.normalRequestedMeshes = normalRequested;
+		this.normalMappedMeshes = normalMapped;
+		this.normalTextureReads = normalReads;
+		this.normalWarning = normalWarning;
+		this.iblRequested = iblRequested;
+		this.iblMode = iblMode == null ? "off" : iblMode;
+		this.iblActive = this.iblMode != "off";
+		this.iblProbeMeshes = iblProbe;
+		this.iblGlobalMeshes = iblGlobal;
+		this.iblAtlasWidth = atlasWidth;
+		this.iblAtlasHeight = atlasHeight;
+		this.iblAtlasBytes = atlasBytes;
+		this.iblBakeSamples = bakeSamples;
+		this.iblDiffuseReads = diffuseReads;
+		this.iblSpecularReads = specularReads;
+		this.iblWarning = iblWarning;
 	}
 
 	@:noCompletion public inline function recordQuality(requested:String, effective:QualityTier3D, shadows:Bool,
@@ -210,5 +251,21 @@ class RenderStats3D {
 		skyCloudShadow = false;
 		skyCloudShadowReads = 0;
 		skyWarning = null;
+		normalRequestedMeshes = 0;
+		normalMappedMeshes = 0;
+		normalTextureReads = 0;
+		normalWarning = null;
+		iblRequested = false;
+		iblActive = false;
+		iblMode = "off";
+		iblProbeMeshes = 0;
+		iblGlobalMeshes = 0;
+		iblAtlasWidth = 0;
+		iblAtlasHeight = 0;
+		iblAtlasBytes = 0;
+		iblBakeSamples = 0;
+		iblDiffuseReads = 0;
+		iblSpecularReads = 0;
+		iblWarning = null;
 	}
 }

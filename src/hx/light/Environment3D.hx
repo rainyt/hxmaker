@@ -20,6 +20,12 @@ class Environment3D {
 	public var skyCube:CubeTexture3D;
 	/** 可选高级天空参数，默认 null 完全沿用渐变、全景和六面天空盒的原有路径。 */
 	public var sky:Sky3D;
+	/** 可选环境 IBL 资源；默认 null 保持原半球环境光与反射路径。 */
+	public var ibl:EnvironmentIBL3D;
+	public var iblEnabled:Bool = true;
+	public var iblDiffuseIntensity:Float = 1;
+	public var iblSpecularIntensity:Float = 1;
+	public var iblRotationY:Float = 0;
 	/** 天空绕世界 Y 轴的旋转角度，单位为度。 */
 	public var skyRotationY:Float = 0;
 	public var skyExposure:Float = 1;

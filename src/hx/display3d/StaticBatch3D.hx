@@ -69,6 +69,7 @@ class StaticBatch3D extends Mesh3D {
 		var first:Mesh3D = sources[ids[0]];
 		var vertices:Array<Float> = [], normals:Array<Float> = [];
 		var uv:Array<Float> = first.geometry.uvs == null ? null : [];
+		var tangents:Array<Float> = first.material.normalTexture != null && first.geometry.uvs != null ? [] : null;
 		var indices:Array<Int> = [], ends:Array<Int> = [];
 		var inverse:Matrix3D = new Matrix3D();
 		var base:Int = 0;
@@ -81,6 +82,9 @@ class StaticBatch3D extends Mesh3D {
 			if (!inverse.invert()) throw "静态合批遇到不可逆的网格变换";
 			var n:Array<Float> = inverse.rawData;
 			var data:Array<Float> = g.getVertexData(), normal:Array<Float> = g.normals();
+			var sourceTangents:Array<Float> = tangents == null ? null : g.ensureTangents();
+			var handedness:Float = (m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2])
+				+ m[8] * (m[1] * m[6] - m[5] * m[2])) < 0 ? -1 : 1;
 			for (i in 0...g.vertexCount) {
 				var p:Int = i * 4, j:Int = i * 3;
 				var x:Float = data[p], y:Float = data[p + 1], z:Float = data[p + 2];
@@ -95,11 +99,17 @@ class StaticBatch3D extends Mesh3D {
 					uv.push(g.uvs[i * 2]);
 					uv.push(g.uvs[i * 2 + 1]);
 				}
+				if (sourceTangents != null) {
+					var t:Int = i * 4;
+					var tx:Float = sourceTangents[t], ty:Float = sourceTangents[t + 1], tz:Float = sourceTangents[t + 2];
+					for (axis in 0...3) tangents.push(m[axis] * tx + m[4 + axis] * ty + m[8 + axis] * tz);
+					tangents.push(sourceTangents[t + 3] * handedness);
+				}
 			}
 			for (i in 0...g.elementCount) indices.push(base + g.indexAt(i));
 			base += g.vertexCount;
 			ends.push(Std.int(indices.length / 3));
 		}
-		return new StaticBatch3D(new Geometry3D(vertices, uv, null, normals, indices), first, ends, ids);
+		return new StaticBatch3D(new Geometry3D(vertices, uv, null, normals, indices, tangents), first, ends, ids);
 	}
 }

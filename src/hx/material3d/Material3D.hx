@@ -1,5 +1,7 @@
 package hx.material3d;
 
+import hx.light.ReflectionProbe3D;
+
 /** 可在网格之间共享的基础材质。关闭顶点亮度时使用纯色。 */
 class Material3D {
 	/** 共享材质跨越完全透明边界时，刷新空间索引的可见计数。 */
@@ -22,8 +24,13 @@ class Material3D {
 	public var occlusionTexture:Texture3D;
 	public var emissiveTexture:Texture3D;
 	public var occlusionStrength:Float = 1;
+	/** 切线空间法线贴图与强度；默认 null 不增加法线采样或切线顶点数据。 */
+	public var normalTexture:Texture3D;
+	public var normalScale:Float = 1;
+	/** 显式绑定局部反射探针；null 时按场景探针列表和位置选择。 */
+	public var reflectionProbe:ReflectionProbe3D;
 	public inline function hasSurfaceMaps():Bool {
-		return metallicRoughnessTexture != null || occlusionTexture != null || emissiveTexture != null;
+		return metallicRoughnessTexture != null || occlusionTexture != null || emissiveTexture != null || (normalTexture != null && normalScale != 0);
 	}
 
 	public function new(color:Int = 0xffffff, alpha:Float = 1, vertexLighting:Bool = true) {
@@ -51,6 +58,9 @@ class Material3D {
 		copy.occlusionTexture = occlusionTexture;
 		copy.emissiveTexture = emissiveTexture;
 		copy.occlusionStrength = occlusionStrength;
+		copy.normalTexture = normalTexture;
+		copy.normalScale = normalScale;
+		copy.reflectionProbe = reflectionProbe;
 		copy.blendTextureAlpha = blendTextureAlpha;
 		copy.alphaCutoff = alphaCutoff;
 		copy.maskFactor = maskFactor;

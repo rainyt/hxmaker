@@ -7,6 +7,7 @@ import hx.render3d.RenderStats3D;
 import hx.render3d.GpuCachePolicy3D;
 import hx.render3d.BatchMode3D;
 import hx.render3d.SceneQuality3D;
+import hx.light.ReflectionProbe3D;
 
 /** 独立于二维布局和 GPU 的三维世界。场景解绑后仍可重新使用。 */
 class Scene3D {
@@ -53,6 +54,9 @@ class Scene3D {
 	}
 
 	public var stats(default, null):RenderStats3D = new RenderStats3D();
+	/** 可选的局部反射探针列表，按位置为未显式绑定材质的网格选择；只做静态预滤，不逐帧捕获。 */
+	public var reflectionProbes(default, null):Array<ReflectionProbe3D> = [];
+	public var probeVersion(default, null):Int = 0;
 	/** 仅影响兼容的不透明蒙皮部件。切换后会请求重绘。 */
 	public var batchMode(default, set):BatchMode3D = MULTI_TEXTURE;
 
@@ -70,6 +74,28 @@ class Scene3D {
 
 	public function new() {
 		root._isRoot = true;
+	}
+
+
+	/** 注册探针；重复添加不会产生副本，变更后请求重绘。 */
+	public function addReflectionProbe(probe:ReflectionProbe3D):ReflectionProbe3D {
+		if (isDisposed) throw "三维场景已经释放";
+		if (probe != null && reflectionProbes.indexOf(probe) < 0) {
+			reflectionProbes.push(probe);
+			probeVersion++;
+			requestRender();
+		}
+		return probe;
+	}
+
+	public function removeReflectionProbe(probe:ReflectionProbe3D):Bool {
+		if (probe == null) return false;
+		var removed:Bool = reflectionProbes.remove(probe);
+		if (removed) {
+			probeVersion++;
+			requestRender();
+		}
+		return removed;
 	}
 
 	public function addChild(child:Node3D):Node3D {
@@ -112,6 +138,8 @@ class Scene3D {
 		#end
 		particles = null;
 		environment = null;
+		reflectionProbes.resize(0);
+		probeVersion++;
 		_raycaster = null;
 		root.removeChildren();
 	}

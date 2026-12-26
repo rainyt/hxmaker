@@ -26,7 +26,7 @@ class ModelAsset {
 		return _data.warnings.copy();
 	}
 
-	public function new(data:GltfData, textures:Array<Texture3D>) {
+	public function new(data:GltfData, textures:Array<Texture3D>, surfaceMaps:Bool = true) {
 		// 不持有解析器的索引、法线、压缩图片及原始顶点数组。
 		_data = {
 			nodes: data.nodes, parents: data.parents, scenes: data.scenes, scene: data.scene,
@@ -34,7 +34,7 @@ class ModelAsset {
 			materialIds: [for (mesh in data.meshes) [for (primitive in mesh) primitive.material]]
 		};
 		_rest = new AnimationPose3D([for (n in data.nodes) n.translation], [for (n in data.nodes) n.rotation], [for (n in data.nodes) n.scale]);
-		_geometry = [for (mesh in data.meshes) [for (primitive in mesh) buildGeometry(primitive)]];
+		_geometry = [for (mesh in data.meshes) [for (primitive in mesh) buildGeometry(primitive, surfaceMaps)]];
 		for (source in data.materials) {
 			var mat:Material3D = new Material3D(source.color, source.alphaMode == "BLEND" ? source.opacity : 1);
 			mat.metallic = source.metallicFactor;
@@ -43,6 +43,11 @@ class ModelAsset {
 			mat.emissive = (Std.int(Math.sqrt(e[0]) * 255) << 16) | (Std.int(Math.sqrt(e[1]) * 255) << 8) | Std.int(Math.sqrt(e[2]) * 255);
 			mat.occlusionStrength = source.occlusionStrength;
 			if (source.metallicRoughnessTexture >= 0) mat.metallicRoughnessTexture = textures[source.metallicRoughnessTexture];
+			if (surfaceMaps && source.normalTexture >= 0 && source.normalTexture < textures.length && textures[source.normalTexture] != null) {
+				// 法线图保持原始 RGBA8 线性数据，由着色器解码为切线空间向量；不经过基础色处理。
+				mat.normalTexture = textures[source.normalTexture];
+				mat.normalScale = source.normalScale;
+			}
 			if (source.occlusionTexture >= 0) mat.occlusionTexture = textures[source.occlusionTexture];
 			if (source.emissiveTexture >= 0) mat.emissiveTexture = textures[source.emissiveTexture];
 			if (source.baseColorTexture >= 0) {
@@ -59,11 +64,12 @@ class ModelAsset {
 		}
 	}
 
-	private static function buildGeometry(p:GltfPrimitiveData):Geometry3D {
+	private static function buildGeometry(p:GltfPrimitiveData, surfaceMaps:Bool):Geometry3D {
 		var vertices:Array<Float> = [];
 		var uv:Array<Float> = [];
 		var skin:Array<Float> = [];
 		var normals:Array<Float> = p.normals.length == 0 ? null : [];
+		var tangents:Array<Float> = !surfaceMaps || p.tangents == null || p.tangents.length == 0 ? null : [];
 		// 仅复用同一源索引，保留 UV 接缝、硬边和不同权重。无源法线时保留逐面法线。
 		var indices:Array<Int> = normals == null ? null : [];
 		var lookup:Array<Int> = indices == null ? null : [for (_ in 0...Std.int(p.positions.length / 3)) -1];
@@ -82,6 +88,7 @@ class ModelAsset {
 			vertices.push(p.positions[i + 1]);
 			vertices.push(p.positions[i + 2]);
 			if (normals != null) for (j in 0...3) normals.push(p.normals[i + j]);
+			if (tangents != null) for (j in 0...4) tangents.push(p.tangents[index * 4 + j]);
 			// 保留无光照模式原有的明暗。
 			var light:Float = 1;
 			if (p.normals.length > 0)
@@ -95,7 +102,7 @@ class ModelAsset {
 			}
 		}
 		if (indices != null && indices.length * 4 == vertices.length) indices = null;
-		return new Geometry3D(vertices, uv, skin, normals, indices);
+		return new Geometry3D(vertices, uv, skin, normals, indices, tangents);
 	}
 
 	public function instantiate(sceneIndex:Int = -1):Model3D {

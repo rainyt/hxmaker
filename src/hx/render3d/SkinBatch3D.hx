@@ -97,7 +97,7 @@ class SkinBatch3D {
 	public function supportsMultiTexture(lit:Bool = false):Bool {
 		if (parts[0].geometry.uvs == null) return false;
 		for (material in materials) {
-			if ((lit && material.hasSurfaceMaps()) || material.texture == null || material.alphaCutoff >= 0 || material.texture.minFilter >= 9984) return false;
+			if ((lit && (material.hasSurfaceMaps() || material.reflectionProbe != null || material.lit != materials[0].lit)) || material.texture == null || material.alphaCutoff >= 0 || material.texture.minFilter >= 9984) return false;
 		}
 		return true;
 	}

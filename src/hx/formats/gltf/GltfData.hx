@@ -77,6 +77,9 @@ typedef GltfPrimitiveData = {
 
 	/** 第一套 UV，每顶点连续 2 项。 */
 	var uvs:Array<Float>;
+	@:optional var uvs1:Array<Float>;
+	/** 线性 RGBA 顶点色，每顶点连续 4 项；缺失为空。 */
+	@:optional var colors:Array<Float>;
 
 	/** 三角形顶点索引，每三项组成一个三角形。 */
 	var indices:Array<Int>;

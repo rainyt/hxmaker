@@ -323,7 +323,7 @@ class GlbParser {
 				if (attributes == null)
 					throw "网格缺少 attributes";
 				for (name in Reflect.fields(attributes))
-					if (["POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"].indexOf(name) < 0)
+					if (["POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0", "JOINTS_0", "WEIGHTS_0"].indexOf(name) < 0)
 						throw "首版暂不支持顶点属性：" + name;
 				var position:AccessorData = attribute(attributes, "POSITION", "VEC3", -1);
 				if (position == null || position.component != 5126 || position.normalized)
@@ -338,6 +338,17 @@ class GlbParser {
 					throw "NORMAL 必须为浮点 VEC3";
 				if (uv != null && uv.component != 5126 && !((uv.component == 5121 || uv.component == 5123) && uv.normalized))
 					throw "TEXCOORD_0 组件类型无效";
+				var uv1:AccessorData = attribute(attributes, "TEXCOORD_1", "VEC2", count);
+				if (uv1 != null && uv1.component != 5126 && !((uv1.component == 5121 || uv1.component == 5123) && uv1.normalized))
+					throw "TEXCOORD_1 组件类型无效";
+				var color:AccessorData = null;
+				if (field(attributes, "COLOR_0") != null) {
+					color = readAccessor(integer(attributes, "COLOR_0", -1));
+					if ((color.type != "VEC3" && color.type != "VEC4") || color.count != count)
+						throw "COLOR_0 类型或数量无效";
+					if (!(color.component == 5126 || ((color.component == 5121 || color.component == 5123) && color.normalized)))
+						throw "COLOR_0 组件类型无效";
+				}
 				var indices:Array<Int> = [];
 				if (field(primitive, "indices") == null)
 					indices = [for (i in 0...count) i];
@@ -392,11 +403,21 @@ class GlbParser {
 					if (m.baseColorTexture >= 0 || m.metallicRoughnessTexture >= 0 || m.normalTexture >= 0 || m.occlusionTexture >= 0 || m.emissiveTexture >= 0)
 						throw "带材质贴图的网格必须提供 TEXCOORD_0";
 				}
+				var colorValues:Array<Float> = [];
+				if (color != null) {
+					var width:Int = color.type == "VEC4" ? 4 : 3;
+					for (i in 0...count) {
+						for (j in 0...width) colorValues.push(color.values[i * width + j]);
+						if (width == 3) colorValues.push(1.0);
+					}
+				}
 				primitives.push({
 					positions: position.values,
 					normals: normal == null ? [] : normal.values,
 					tangents: tangent == null ? [] : tangent.values,
 					uvs: uv == null ? [for (_ in 0...(count * 2)) 0.] : uv.values,
+					uvs1: uv1 == null ? [] : uv1.values,
+					colors: colorValues,
 					indices: indices,
 					joints: joints,
 					weights: weights,

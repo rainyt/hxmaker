@@ -25,6 +25,8 @@ class SceneQuality3D {
 	public var allowIBL:Bool = true;
 	/** IBL 图集宽度上限，0 表示不额外限制。 */
 	public var maxIBLSize:Int = 0;
+	/** 是否允许 6.3 描边；低档关闭，描边失败或材质不支持时只跳过描边。 */
+	public var allowOutlines:Bool = true;
 
 	public function new(tier:QualityTier3D = HIGH) {
 		this.tier = tier;
@@ -43,6 +45,7 @@ class SceneQuality3D {
 				maxNormalTextureSize = 256;
 				allowIBL = false;
 				maxIBLSize = 0;
+				allowOutlines = false;
 			case MEDIUM:
 				allowShadows = true;
 				allowBloom = false;
@@ -52,6 +55,7 @@ class SceneQuality3D {
 				maxNormalTextureSize = 1024;
 				allowIBL = true;
 				maxIBLSize = 128;
+				allowOutlines = true;
 			case HIGH, AUTO:
 				allowShadows = true;
 				allowBloom = true;
@@ -61,6 +65,7 @@ class SceneQuality3D {
 				maxNormalTextureSize = 0;
 				allowIBL = true;
 				maxIBLSize = 0;
+				allowOutlines = true;
 		}
 		return value;
 	}

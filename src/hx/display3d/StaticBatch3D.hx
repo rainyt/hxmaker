@@ -41,14 +41,15 @@ class StaticBatch3D extends Mesh3D {
 		for (i in 0...sources.length) {
 			var mesh:Mesh3D = sources[i];
 			if (mesh == null || mesh.skinBinding != null || mesh.instances != null || mesh.geometry.influences != null
-				|| mesh.material.alpha != 1 || mesh.material.blendTextureAlpha || !mesh.visible)
+				|| mesh.material.alpha != 1 || mesh.material.blendTextureAlpha || (mesh.material.useVertexColor && mesh.geometry.hasVertexAlpha) || !mesh.visible)
 				throw "静态合批只接收可见、不透明、无蒙皮的普通网格";
 			var cells:Map<String, Array<Int>> = groups.get(mesh.material);
 			if (cells == null) {
 				cells = [];
 				groups.set(mesh.material, cells);
 			}
-			var flags:Int = (mesh.geometry.uvs == null ? 0 : 1) | (mesh.castShadow ? 2 : 0) | (mesh.pickable ? 4 : 0) | (mesh.frustumCulling ? 8 : 0);
+			var flags:Int = (mesh.geometry.uvs == null ? 0 : 1) | (mesh.castShadow ? 2 : 0) | (mesh.pickable ? 4 : 0) | (mesh.frustumCulling ? 8 : 0)
+				| (mesh.geometry.colors == null ? 0 : 16) | (mesh.geometry.uvs1 == null ? 0 : 32);
 			var key:String = Std.string(flags);
 			if (cellSize > 0) {
 				mesh.copyWorldTo(matrix);
@@ -69,6 +70,8 @@ class StaticBatch3D extends Mesh3D {
 		var first:Mesh3D = sources[ids[0]];
 		var vertices:Array<Float> = [], normals:Array<Float> = [];
 		var uv:Array<Float> = first.geometry.uvs == null ? null : [];
+		var uv1:Array<Float> = first.geometry.uvs1 == null ? null : [];
+		var colors:Array<Float> = first.geometry.colors == null ? null : [];
 		var tangents:Array<Float> = first.material.normalTexture != null && first.geometry.uvs != null ? [] : null;
 		var indices:Array<Int> = [], ends:Array<Int> = [];
 		var inverse:Matrix3D = new Matrix3D();
@@ -99,6 +102,11 @@ class StaticBatch3D extends Mesh3D {
 					uv.push(g.uvs[i * 2]);
 					uv.push(g.uvs[i * 2 + 1]);
 				}
+				if (uv1 != null) {
+					uv1.push(g.uvs1[i * 2]);
+					uv1.push(g.uvs1[i * 2 + 1]);
+				}
+				if (colors != null) for (axis in 0...4) colors.push(g.colors[i * 4 + axis]);
 				if (sourceTangents != null) {
 					var t:Int = i * 4;
 					var tx:Float = sourceTangents[t], ty:Float = sourceTangents[t + 1], tz:Float = sourceTangents[t + 2];
@@ -106,10 +114,18 @@ class StaticBatch3D extends Mesh3D {
 					tangents.push(sourceTangents[t + 3] * handedness);
 				}
 			}
-			for (i in 0...g.elementCount) indices.push(base + g.indexAt(i));
+			// 镜像变换已经写入顶点，统一绕序，保证同一静态批次可共用倒壳剔除方向。
+			if (handedness < 0) {
+				for (face in 0...Std.int(g.elementCount / 3)) {
+					var firstIndex:Int = face * 3;
+					indices.push(base + g.indexAt(firstIndex));
+					indices.push(base + g.indexAt(firstIndex + 2));
+					indices.push(base + g.indexAt(firstIndex + 1));
+				}
+			} else for (i in 0...g.elementCount) indices.push(base + g.indexAt(i));
 			base += g.vertexCount;
 			ends.push(Std.int(indices.length / 3));
 		}
-		return new StaticBatch3D(new Geometry3D(vertices, uv, null, normals, indices, tangents), first, ends, ids);
+		return new StaticBatch3D(new Geometry3D(vertices, uv, null, normals, indices, tangents, colors, uv1), first, ends, ids);
 	}
 }

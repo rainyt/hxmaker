@@ -39,15 +39,16 @@ class RenderStats3D {
 		evictions = evicted;
 	}
 
-	@:noCompletion public function recordEffects(shadows:Int, sky:Int, bloom:Int, cached:Bool, bytes:Int, warning:String, particles:Int = 0):Void {
+	@:noCompletion public function recordEffects(shadows:Int, sky:Int, bloom:Int, cached:Bool, bytes:Int, warning:String, particles:Int = 0, outlines:Int = 0):Void {
 		shadowDrawCalls = shadows;
 		skyDrawCalls = sky;
 		bloomDrawCalls = bloom;
 		particleDrawCalls = particles;
+		outlineDrawCalls = outlines;
 		shadowCached = cached;
 		targetBytes = bytes;
 		effectWarning = warning;
-		drawCalls = mainDrawCalls + shadows + sky + bloom + particles;
+		drawCalls = mainDrawCalls + outlines + shadows + sky + bloom + particles;
 	}
 	/** 完成可见性裁剪后的网格数，每网格单独绘制时的提交次数。 */
 	public var visibleMeshes(default, null):Int = 0;
@@ -137,6 +138,23 @@ class RenderStats3D {
 	public var iblDiffuseReads(default, null):Int = 0;
 	public var iblSpecularReads(default, null):Int = 0;
 	public var iblWarning(default, null):String;
+	/** 6.3 扩展材质统计；实际启用网格、路径失败/降级与描边额外提交。 */
+	public var customRequestedMeshes(default, null):Int = 0;
+	public var customShadedMeshes(default, null):Int = 0;
+	public var customWarning(default, null):String;
+	public var toonMeshes(default, null):Int = 0;
+	public var rimMeshes(default, null):Int = 0;
+	public var vertexColorMeshes(default, null):Int = 0;
+	public var uv1Meshes(default, null):Int = 0;
+	public var lightmapRequestedMeshes(default, null):Int = 0;
+	public var lightmapMeshes(default, null):Int = 0;
+	public var lightmapTextureReads(default, null):Int = 0;
+	public var lightmapWarning(default, null):String;
+	public var outlineRequestedMeshes(default, null):Int = 0;
+	public var outlineDrawCalls(default, null):Int = 0;
+	public var outlineTriangles(default, null):Int = 0;
+	public var outlineWarning(default, null):String;
+	public var extensionWarning(default, null):String;
 
 	@:noCompletion public inline function recordDevice(value:DeviceCapabilities3D):Void {
 		device = value;
@@ -181,6 +199,28 @@ class RenderStats3D {
 		this.iblDiffuseReads = diffuseReads;
 		this.iblSpecularReads = specularReads;
 		this.iblWarning = iblWarning;
+	}
+
+
+	@:noCompletion public function recordExtensions(customRequested:Int, customShaded:Int, customWarning:String, toonMeshes:Int, rimMeshes:Int,
+			vertexColorMeshes:Int, uv1Meshes:Int, lightmapRequested:Int, lightmapMeshes:Int, lightmapReads:Int, lightmapWarning:String,
+			outlineRequested:Int, outlineDraws:Int, outlineTriangles:Int, outlineWarning:String, extensionWarning:String):Void {
+		this.customRequestedMeshes = customRequested;
+		this.customShadedMeshes = customShaded;
+		this.customWarning = customWarning;
+		this.toonMeshes = toonMeshes;
+		this.rimMeshes = rimMeshes;
+		this.vertexColorMeshes = vertexColorMeshes;
+		this.uv1Meshes = uv1Meshes;
+		this.lightmapRequestedMeshes = lightmapRequested;
+		this.lightmapMeshes = lightmapMeshes;
+		this.lightmapTextureReads = lightmapReads;
+		this.lightmapWarning = lightmapWarning;
+		this.outlineRequestedMeshes = outlineRequested;
+		this.outlineDrawCalls = outlineDraws;
+		this.outlineTriangles = outlineTriangles;
+		this.outlineWarning = outlineWarning;
+		this.extensionWarning = extensionWarning;
 	}
 
 	@:noCompletion public inline function recordQuality(requested:String, effective:QualityTier3D, shadows:Bool,
@@ -267,5 +307,12 @@ class RenderStats3D {
 		iblDiffuseReads = 0;
 		iblSpecularReads = 0;
 		iblWarning = null;
+		customRequestedMeshes = customShadedMeshes = toonMeshes = rimMeshes = vertexColorMeshes = uv1Meshes = 0;
+		customWarning = null;
+		lightmapRequestedMeshes = lightmapMeshes = lightmapTextureReads = 0;
+		lightmapWarning = null;
+		outlineRequestedMeshes = outlineDrawCalls = outlineTriangles = 0;
+		outlineWarning = null;
+		extensionWarning = null;
 	}
 }

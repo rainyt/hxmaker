@@ -18,6 +18,7 @@ class RenderQueue3D {
 	public var culledCount(default, null):Int = 0;
 	private var _lightFrustum:Frustum3D;
 	private var _shadows:Bool;
+	private var _lit:Bool;
 	private var _pixelScale:Float;
 	private var _viewHeight:Int;
 	private var _verticalRow:Int;
@@ -36,7 +37,8 @@ class RenderQueue3D {
 
 	public function new() {}
 
-	public function collect(root:Node3D, viewProjection:Matrix3D, lightVP:Matrix3D = null, viewHeight:Int = 0, clockwise:Bool = false):Void {
+	public function collect(root:Node3D, viewProjection:Matrix3D, lightVP:Matrix3D = null, viewHeight:Int = 0, clockwise:Bool = false, lit:Bool = true):Void {
+		_lit = lit;
 		#if hxmaker_3d_profile
 		visitedNodes = worldUpdates = spatialTests = spatialSkipped = spatialRefits = spatialBuilds = 0;
 		#end
@@ -99,7 +101,8 @@ class RenderQueue3D {
 						lodSavedTriangles += Std.int((mesh.geometry.elementCount - mesh.drawGeometry.elementCount) / 3) * count;
 					}
 				}
-				if (casts) casters.push(mesh);
+				if (_lit && mesh.material.useVertexColor && mesh.material.lit && mesh.drawGeometry.hasVertexAlpha) solid = false;
+				if (casts && solid) casters.push(mesh);
 				if (!inside) {
 					culledCount += count;
 					culled.push(mesh);

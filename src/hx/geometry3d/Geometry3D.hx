@@ -115,6 +115,12 @@ class Geometry3D {
 	}
 
 	public var uvs(default, null):Array<Float>;
+	/** 可选的线性 RGBA 顶点色 (COLOR_0)；缺省 null，仅材质启用顶点色时上传。 */
+	public var colors(default, null):Array<Float>;
+	/** 顶点色含半透明分量时启用透明队列。几何按只读资源使用。 */
+	public var hasVertexAlpha(default, null):Bool = false;
+	/** 可选第二套 UV (TEXCOORD_1)；缺省 null，仅 Lightmap 等显式使用时上传。 */
+	public var uvs1(default, null):Array<Float>;
 	/** 可选的显式切线 xyz 与手性 w；缺省为 null，首次法线贴图上传时按需生成缓存。 */
 	public var tangents(default, null):Array<Float>;
 	/** 每顶点四个关节索引和四个权重，上传和动画共享只读数据。 */
@@ -122,7 +128,7 @@ class Geometry3D {
 	public var vertexCount(default, null):Int;
 	public var bounds(default, null):Bounds3D;
 
-	public function new(vertices:Array<Float>, uvs:Array<Float> = null, influences:Array<Float> = null, normals:Array<Float> = null, indices:Array<Int> = null, tangents:Array<Float> = null) {
+	public function new(vertices:Array<Float>, uvs:Array<Float> = null, influences:Array<Float> = null, normals:Array<Float> = null, indices:Array<Int> = null, tangents:Array<Float> = null, colors:Array<Float> = null, uvs1:Array<Float> = null) {
 		if (vertices == null || vertices.length == 0 || vertices.length % 4 != 0)
 			throw "几何数据必须由完整三角形组成";
 		elementCount = indices == null ? Std.int(vertices.length / 4) : indices.length;
@@ -152,12 +158,32 @@ class Geometry3D {
 		_data = vertices.copy();
 		vertexCount = Std.int(vertices.length / 4);
 		if (uvs != null && uvs.length != vertexCount * 2) throw "三维纹理坐标数量不匹配";
+		if (uvs1 != null && uvs1.length != vertexCount * 2) throw "第二套三维纹理坐标数量不匹配";
+		if (colors != null) {
+			if (colors.length == vertexCount * 3) {
+				var rgba:Array<Float> = [];
+				for (i in 0...vertexCount) {
+					for (c in 0...3) rgba.push(colors[i * 3 + c]);
+					rgba.push(1);
+				}
+				colors = rgba;
+			}
+			if (colors.length != vertexCount * 4) throw "三维顶点色数量不匹配";
+			for (i in 0...colors.length) {
+				var channel:Float = colors[i];
+				if (!Math.isFinite(channel) || channel < 0 || channel > 1) throw "顶点色分量须在 0 到 1 之间";
+				if ((i & 3) == 3 && channel < 1) hasVertexAlpha = true;
+			}
+		}
+		if (uvs1 != null) for (coord in uvs1) if (!Math.isFinite(coord)) throw "第二套纹理坐标必须是有限数";
 		if (influences != null && influences.length > 0 && influences.length != vertexCount * 8) throw "关节权重数量不匹配";
 		if (normals != null && normals.length != vertexCount * 3) throw "三维法线数量不匹配";
 		if (tangents != null && tangents.length != vertexCount * 4) throw "三维切线数量不匹配";
 		_normals = normals;
 		this.tangents = tangents;
 		this.uvs = uvs;
+		this.colors = colors;
+		this.uvs1 = uvs1;
 		this.influences = influences != null && influences.length > 0 ? influences : null;
 	}
 

@@ -43,7 +43,9 @@ class SkinBatchLayout3D {
 				var material:Material3D = mesh.material;
 				if (mesh.skinBinding == null || mesh.skinBinding.skin != first.skinBinding.skin
 					|| material.alpha != 1 || material.blendTextureAlpha
-					|| (mesh.geometry.uvs == null) != (first.geometry.uvs == null)) break;
+					|| (mesh.geometry.uvs == null) != (first.geometry.uvs == null)
+					|| (mesh.geometry.colors == null) != (first.geometry.colors == null)
+					|| (mesh.geometry.uvs1 == null) != (first.geometry.uvs1 == null)) break;
 				var slot:Int = materials.indexOf(material);
 				if (slot < 0) {
 					if (materials.length == SkinBatch3D.MAX_SLOTS) break;
@@ -96,8 +98,11 @@ class SkinBatch3D {
 	/** 多纹理着色器只接收完全不透明的普通采样，其余使用原材质程序。 */
 	public function supportsMultiTexture(lit:Bool = false):Bool {
 		if (parts[0].geometry.uvs == null) return false;
+		var first:Material3D = materials[0];
 		for (material in materials) {
-			if ((lit && (material.hasSurfaceMaps() || material.reflectionProbe != null || material.lit != materials[0].lit)) || material.texture == null || material.alphaCutoff >= 0 || material.texture.minFilter >= 9984) return false;
+			if (material.texture == null || material.alphaCutoff >= 0 || material.texture.minFilter >= 9984) return false;
+			if (lit && (material.hasSurfaceMaps() || material.reflectionProbe != null || material.lit != first.lit
+				|| !first.matchesBatchStyle(material))) return false;
 		}
 		return true;
 	}

@@ -70,6 +70,8 @@ class ModelAsset {
 		var skin:Array<Float> = [];
 		var normals:Array<Float> = p.normals.length == 0 ? null : [];
 		var tangents:Array<Float> = !surfaceMaps || p.tangents == null || p.tangents.length == 0 ? null : [];
+		var colors:Array<Float> = p.colors == null || p.colors.length == 0 ? null : [];
+		var uvs1:Array<Float> = p.uvs1 == null || p.uvs1.length == 0 ? null : [];
 		// 仅复用同一源索引，保留 UV 接缝、硬边和不同权重。无源法线时保留逐面法线。
 		var indices:Array<Int> = normals == null ? null : [];
 		var lookup:Array<Int> = indices == null ? null : [for (_ in 0...Std.int(p.positions.length / 3)) -1];
@@ -89,6 +91,11 @@ class ModelAsset {
 			vertices.push(p.positions[i + 2]);
 			if (normals != null) for (j in 0...3) normals.push(p.normals[i + j]);
 			if (tangents != null) for (j in 0...4) tangents.push(p.tangents[index * 4 + j]);
+			if (colors != null) for (j in 0...4) colors.push(p.colors[index * 4 + j]);
+			if (uvs1 != null) {
+				uvs1.push(p.uvs1[index * 2]);
+				uvs1.push(p.uvs1[index * 2 + 1]);
+			}
 			// 保留无光照模式原有的明暗。
 			var light:Float = 1;
 			if (p.normals.length > 0)
@@ -102,7 +109,7 @@ class ModelAsset {
 			}
 		}
 		if (indices != null && indices.length * 4 == vertices.length) indices = null;
-		return new Geometry3D(vertices, uv, skin, normals, indices, tangents);
+		return new Geometry3D(vertices, uv, skin, normals, indices, tangents, colors, uvs1);
 	}
 
 	public function instantiate(sceneIndex:Int = -1):Model3D {

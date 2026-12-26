@@ -54,7 +54,7 @@ class Panel {
 		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO","驻留顶点","硬件 / 回退实例",
 			"索引检测 / 跳过物件","索引重建 / 更新叶块","降档物件 / 减少三角形","姿态计算 / 复用 / 跳过"]);
 		rows("buffers", ["顶点缓冲 / 纹理数量","顶点缓冲 MiB","纹理含多级贴图 MiB","效果目标 MiB","顶点上传 KiB/帧","纹理上传 KiB/帧","索引 / 实例 KiB","两类上传 B/帧"]);
-		rows("qualityPanel", ["请求 / 实际档位","实际阴影 / 局部光","泛光 / 实例路径","GPU 计时状态","设备推荐档","纹理槽 / 顶点 uniform","纹理上限 / 阴影上限","VAO / 实例化 / 32 位索引","能力探测","天空模式 / 混合 / 云档","背景采样 / 日月 / 降级","实际星空 / 大气档","体积云请求 / 实际","积分步数 / 采样上限","云影请求 / 实际"]);
+		rows("qualityPanel", ["请求 / 实际档位","实际阴影 / 局部光","泛光 / 实例路径","GPU 计时状态","设备推荐档","纹理槽 / 顶点 uniform","纹理上限 / 阴影上限","VAO / 实例化 / 32 位索引","能力探测","天空模式 / 混合 / 云档","背景采样 / 日月 / 降级","实际星空 / 大气档","体积云请求 / 实际","积分步数 / 采样上限","云影请求 / 实际","法线请求 / 实际网格","法线读取 / 降级","IBL 请求 / 实际路径","IBL 全局 / 探针网格","IBL 图集尺寸 / 字节","预滤参数 / 读取预算","IBL 降级"]);
 		scaleView();
 		Browser.window.addEventListener("resize", onResize);
 	}
@@ -219,6 +219,13 @@ class Panel {
 			text("qualityPanel14", (Cases.cloudShadow(_case) ? "开" : "关") + " → "
 				+ (s.skyCloudShadow ? "开 · " + s.skyCloudShadowReads + " 次采样" : "关"));
 		}
+		text("qualityPanel15", s.normalRequestedMeshes + " / " + s.normalMappedMeshes);
+		text("qualityPanel16", (s.normalTextureReads > 0 ? "1 次/像素" : "0 次") + (s.normalWarning != null ? " · " + s.normalWarning : ""));
+		text("qualityPanel17", ((s.iblRequested || (_case != null && (Cases.ibl(_case) || Cases.probe(_case)))) ? "开" : "关") + " → " + iblModeName(s.iblMode));
+		text("qualityPanel18", s.iblGlobalMeshes + " / " + s.iblProbeMeshes);
+		text("qualityPanel19", (s.iblAtlasWidth > 0 ? s.iblAtlasWidth + "×" + s.iblAtlasHeight : "—") + " / " + fmt(s.iblAtlasBytes / 1024, 1) + " KiB");
+		text("qualityPanel20", s.iblBakeSamples + " / 漫射 " + s.iblDiffuseReads + " · 镜面 " + s.iblSpecularReads);
+		text("qualityPanel21", s.iblWarning ?? "正常");
 		text("routeStage", _route + (_budget < 0 ? " · 原有策略" : " · 预算 " + _budget + " MiB"));
 		text("activeBytes", mib(s.activeBytes) + " MiB");
 		text("idleBytes", mib(s.idleBytes) + " MiB");
@@ -259,6 +266,15 @@ class Panel {
 			case "high": "高";
 			case "off": "关";
 			default: "—";
+		};
+	}
+
+	private static function iblModeName(value:String):String {
+		return switch (value) {
+			case "global": "全局 IBL";
+			case "probe": "局部探针";
+			case "mixed": "全局 + 探针";
+			default: "关闭";
 		};
 	}
 

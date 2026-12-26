@@ -94,6 +94,20 @@ class Baselines {
 					}
 				}
 			}
+			if (c.kind == "ibl" || Cases.normal(c) || Cases.ibl(c) || Cases.probe(c)) {
+				detail += " · 法线 " + (Cases.normal(c) ? "开" : "关") + "/" + Cases.normalScale(c) + "%"
+					+ " · IBL " + (Cases.ibl(c) ? "开" : "关") + "/" + Cases.iblDiffuse(c) + "%/" + Cases.iblSpecular(c) + "%"
+					+ " · 探针 " + (Cases.probe(c) ? "开" : "关") + " · 粗糙偏移 " + Cases.roughnessOffset(c) + "%";
+			}
+			if ((c.kind == "ibl" || Cases.normal(c) || Cases.ibl(c) || Cases.probe(c))
+				&& Reflect.hasField(r.runtime, "iblMode") && r.runtime.iblMode != null) {
+				detail += " · 实际法线 " + Std.string(r.runtime.normalMappedMeshes ?? 0) + "/" + Std.string(r.runtime.normalRequestedMeshes ?? 0)
+					+ " · 实际 IBL " + r.runtime.iblMode;
+				if (Reflect.hasField(r.runtime, "normalWarning") && r.runtime.normalWarning != null)
+					detail += " · 法线降级：" + r.runtime.normalWarning;
+				if (Reflect.hasField(r.runtime, "iblWarning") && r.runtime.iblWarning != null)
+					detail += " · IBL 降级：" + r.runtime.iblWarning;
+			}
 			if (c.spatial) detail += " · 空间索引";
 			if (c.lod) detail += " · 几何 LOD";
 			if (c.pose == "lod") detail += " · 动画降频";

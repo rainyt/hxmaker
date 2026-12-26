@@ -11,6 +11,8 @@ import hx.effect3d.ParticleSystem3D;
 import hx.geom.Vector3D;
 import hx.geometry3d.Geometry3D;
 import hx.light.Environment3D;
+import hx.light.ReflectionProbe3D;
+import hx.material3d.Texture3D;
 import hx.light.PointLight3D;
 
 /** 所有开关都作用于同一个三维场景，可直接比较各绘制阶段的开销。 */
@@ -49,6 +51,12 @@ class LightingPanel extends Box {
 	private var _sunSide:Int = 1;
 	private var _labels:Array<Label> = [];
 	private var _fills:Array<Quad> = [];
+	private var _iblEnabled:Bool = false;
+	private var _normalEnabled:Bool = false;
+	private var _probeEnabled:Bool = false;
+	private var _useStudioSky:Bool = false;
+	private var _probe:ReflectionProbe3D;
+	private var _featureMeshes:Array<Mesh3D> = [];
 
 	public function new(scene:Scene3D) {
 		super();
@@ -86,6 +94,48 @@ class LightingPanel extends Box {
 		else if (rawSky == "night") _skyMode = 5;
 		else if (rawSky == "sunset") _skyMode = 6;
 		else if (rawSky == "day") _skyMode = 7;
+		_iblEnabled = SafeWeb.query("ibl") == "on";
+		_normalEnabled = SafeWeb.query("normal") == "on";
+		_probeEnabled = SafeWeb.query("probe") == "on";
+		if (_iblEnabled) {
+			_env.ibl = SampleIBL.studioIbl(128, 16);
+			_env.iblEnabled = true;
+			var rawDiffuse:String = SafeWeb.query("diffuse");
+			var diffuseValue:Float = rawDiffuse == null ? 100 : Std.parseFloat(rawDiffuse);
+			if (Math.isFinite(diffuseValue)) _env.iblDiffuseIntensity = Math.max(0, Math.min(200, diffuseValue)) / 100;
+			var rawSpecular:String = SafeWeb.query("specular");
+			var specularValue:Float = rawSpecular == null ? 100 : Std.parseFloat(rawSpecular);
+			if (Math.isFinite(specularValue)) _env.iblSpecularIntensity = Math.max(0, Math.min(200, specularValue)) / 100;
+			_env.ambientIntensity = 0.4;
+			if (rawSky == null) {
+				_skyMode = 2;
+				_useStudioSky = true;
+			}
+		}
+		if (_probeEnabled) {
+			_probe = new ReflectionProbe3D(SampleIBL.probeCube(), 128, 16);
+			_probe.center.setTo(-2.25, -0.55, 0.35);
+			_probe.halfExtents.setTo(2.5, 1.75, 1.7);
+			_probe.edgeBlend = 0.16;
+			_probe.bake();
+			scene.addReflectionProbe(_probe);
+		}
+		if (_iblEnabled || _normalEnabled || _probeEnabled) {
+			var geometry:Geometry3D = SampleIBL.uvSphere(0.62, 40, 22);
+			for (i in 0...2) {
+				var sphere:Mesh3D = new Mesh3D(geometry, i == 0 ? 0xe7eaef : 0xd4dbe3);
+				sphere.setPosition(i == 0 ? -3.55 : 3.55, -0.98, 0.55);
+				sphere.material.metallic = i == 0 ? 1 : 0.0;
+				sphere.material.roughness = i == 0 ? 0.22 : 0.34;
+				if (_normalEnabled) {
+					sphere.material.normalTexture = SampleIBL.normalTexture();
+					sphere.material.normalScale = 1.25;
+				}
+				sphere.castShadow = true;
+				_featureMeshes.push(sphere);
+				scene.addChild(sphere);
+			}
+		}
 		var skyMode:String = SampleSky.keys[_skyMode];
 		var rawMix:String = SafeWeb.query("mix");
 		var mixValue:Null<Int> = rawMix == null ? null : Std.parseInt(rawMix);
@@ -186,6 +236,7 @@ class LightingPanel extends Box {
 			case 3: _lights = !_lights;
 			case 4:
 				_skyMode = (_skyMode + 1) % SampleSky.keys.length;
+				_useStudioSky = false;
 				var mode:String = SampleSky.keys[_skyMode];
 				// 未显式覆盖的日月、星空、大气与太阳高度随天空预设切换；URL 显式值保持不变。
 				if (_sunAuto) _sunPreset = SampleSky.modeSunPreset(mode);
@@ -214,7 +265,7 @@ class LightingPanel extends Box {
 	}
 
 	public function show(active:Bool):Void {
-		if ((_skyMode == 2 || _skyMode == 4) && _cube == null) _cube = SampleSky.create();
+		if (!_useStudioSky && (_skyMode == 2 || _skyMode == 4) && _cube == null) _cube = SampleSky.create();
 		if (_skyMode == 4 && _mix > 0 && _cube2 == null) _cube2 = SampleSky.createSecond();
 		_env.skyColor = 0x071324;
 		_env.horizonColor = 0x192950;
@@ -228,6 +279,13 @@ class LightingPanel extends Box {
 			procedural && _stars, procedural && _atmosphere, procedural ? _starDensity : 55,
 			procedural ? _sunHeight : SampleSky.NO_SUN_HEIGHT,
 			useVolume ? _volume : "off", useVolume && _cloudShadow, _volumeCoverage);
+		if (_useStudioSky) {
+			_env.skyEnabled = true;
+			_env.sky = null;
+			_env.skyTexture = null;
+			_env.skyCube = SampleIBL.studioCube();
+			_env.skyRotationY = 0;
+		}
 		visible = active;
 		_env.sun.shadows = _shadow != 0;
 		_env.sun.softShadows = _shadow == 2;
@@ -248,6 +306,8 @@ class LightingPanel extends Box {
 		_scene.particles = active && _on && _effects ? _particles : null;
 		if (_scene.particles == null && _particles != null) _particles.clear();
 		_floor.visible = active && _on;
+		for (mesh in _featureMeshes) mesh.visible = active && _on;
+		if (_probe != null) _probe.enabled = active && _on && _probeEnabled;
 		_scene.environment = _floor.visible ? _env : null;
 		_scene.requestRender();
 	}

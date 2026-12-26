@@ -11,6 +11,7 @@ import hx.geometry3d.Geometry3D;
 import hx.effect3d.ParticleSystem3D;
 import hx.effect3d.Trail3D;
 import hx.geom.Matrix3D;
+import hx.material3d.Texture3D;
 
 /** 三个实例共用一份模型，分别维护姿态、挂件和播放状态。 */
 class RobotGallery extends Node3D {
@@ -27,6 +28,8 @@ class RobotGallery extends Node3D {
 	private var _showProps:Bool = true;
 	private var _disposed:Bool = false;
 	private var _notify:String->Void;
+	private var _normalTexture:Texture3D;
+	private var _normalScale:Float = 1;
 
 	public function new(notify:String->Void) {
 		super();
@@ -62,6 +65,10 @@ class RobotGallery extends Node3D {
 				mesh.material.metallic = i == 0 ? 0.1 : i == 1 ? 0.48 : 0.8;
 				mesh.material.roughness = i == 0 ? 0.78 : i == 1 ? 0.42 : 0.23;
 				if (mesh.name == "FaceScreen") mesh.material.metallic = 0;
+				if (_normalTexture != null && mesh.geometry.uvs != null) {
+					mesh.material.normalTexture = _normalTexture;
+					mesh.material.normalScale = _normalScale;
+				}
 			}
 			addChild(model);
 			_models.push(model);
@@ -83,6 +90,21 @@ class RobotGallery extends Node3D {
 			addChild(pad);
 		}
 		_notify("从左至右为哑光、半金属和亮面金属。切换主光方向可对比材质和投影。");
+	}
+
+
+	/** 显式启用示例法线贴图：已加载与稍后加载的蒙皮材质都使用同一张纹理。 */
+	public function setNormalMap(texture:Texture3D, scale:Float = 1):Void {
+		_normalTexture = texture;
+		_normalScale = scale;
+		for (model in _models) {
+			for (mesh in model.meshes) {
+				if (mesh.geometry.uvs == null) continue;
+				mesh.material.normalTexture = texture;
+				mesh.material.normalScale = scale;
+			}
+		}
+		_notify("法线贴图已应用到蒙皮角色，可与几何法线对照。");
 	}
 
 	public function animate(dt:Float, particles:ParticleSystem3D):Void {

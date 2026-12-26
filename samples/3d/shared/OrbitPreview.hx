@@ -194,7 +194,7 @@ class OrbitPreview {
 	/** 只在浏览器 DOM 存在且具备所需方法时接管画布指针与触控；失败则退回舞台事件。 */
 	private function setupDom():Bool {
 		try {
-			if (!js.Syntax.code("typeof window !== 'undefined' && typeof document !== 'undefined'")) return false;
+			if (js.Syntax.code("typeof window === 'undefined' || typeof document === 'undefined'")) return false;
 			var doc:Dynamic = Browser.document;
 			var win:Dynamic = Browser.window;
 			if (doc == null || win == null || !Reflect.isFunction(Reflect.field(win, "addEventListener"))

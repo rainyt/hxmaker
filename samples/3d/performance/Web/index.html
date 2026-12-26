@@ -89,6 +89,21 @@
 <label><input type="checkbox" id="cloudShadow">体积云影</label>
 </div>
 </div>
+<div id="iblSettings" hidden>
+<div class="checks">
+<label><input type="checkbox" id="normal" checked>法线贴图</label>
+<label><input type="checkbox" id="ibl" checked>全局 IBL</label>
+<label><input type="checkbox" id="probe" checked>局部反射探针</label>
+</div>
+<div class="pair">
+<label>法线强度 <span id="normalScaleValue">100%</span><input type="range" id="normalScale" min="0" max="200" step="5" value="100"></label>
+<label>粗糙度偏移 <span id="roughnessOffsetValue">0%</span><input type="range" id="roughnessOffset" min="-50" max="50" step="5" value="0"></label>
+</div>
+<div class="pair">
+<label>IBL 漫射 <span id="iblDiffuseValue">100%</span><input type="range" id="iblDiffuse" min="0" max="200" step="5" value="100"></label>
+<label>IBL 镜面 <span id="iblSpecularValue">100%</span><input type="range" id="iblSpecular" min="0" max="200" step="5" value="100"></label>
+</div>
+</div>
 <div class="pair" id="viewSettings">
 <label>相机投影<select id="projection"><option value="ortho">正交</option><option value="perspective">透视</option></select></label>
 <label id="poseSettings">动画姿态<select id="pose"><option value="full">逐帧采样</option><option value="lod">按距离降频</option><option value="sync">同步 · 独立计算</option><option value="shared">同步 · 复用姿态</option></select></label>
@@ -102,7 +117,7 @@
 <label><input type="checkbox" id="gpuTimer" checked>GPU 计时</label>
 </div>
 <div class="pair">
-<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option><option value="regions">跨区对照</option><option value="spatial">5.5 性能对照</option><option value="quality">5.6 画质对照</option><option value="sky">6.1 天空对照</option><option value="atmosphere">6.1 P2 星空与大气</option><option value="volume">6.1 P3 体积云对照</option></select></label>
+<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option><option value="regions">跨区对照</option><option value="spatial">5.5 性能对照</option><option value="quality">5.6 画质对照</option><option value="sky">6.1 天空对照</option><option value="atmosphere">6.1 P2 星空与大气</option><option value="volume">6.1 P3 体积云对照</option><option value="ibl">6.2 法线 / IBL 对照</option></select></label>
 <label>每项时长<select id="duration"><option value="5">5 秒</option><option value="15" selected>15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="1800">30 分钟</option></select></label>
 </div>
 </fieldset>

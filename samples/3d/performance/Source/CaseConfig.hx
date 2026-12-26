@@ -48,4 +48,15 @@ typedef CaseConfig = {
 	var cloudShadow:Bool;
 	/** P3 体积云覆盖量 0..100，默认 55。 */
 	var volumeCoverage:Int;
+	/** 6.2 法线贴图、全局 IBL 与局部反射探针请求；旧基线缺失按关闭与默认强度兼容。 */
+	var normal:Bool;
+	var ibl:Bool;
+	var probe:Bool;
+	/** 法线强度百分比 0..200，默认 100。 */
+	var normalScale:Int;
+	/** 全局 IBL 漫射 / 镜面强度百分比 0..200，默认 100。 */
+	var iblDiffuse:Int;
+	var iblSpecular:Int;
+	/** 示例球体粗糙度偏移百分比 -50..50，默认 0。 */
+	var roughnessOffset:Int;
 }

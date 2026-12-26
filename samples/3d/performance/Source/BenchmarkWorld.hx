@@ -3,6 +3,7 @@ package;
 import hx.assets.ModelAsset;
 import hx.animation3d.AnimationLod3D;
 import hx.material3d.CubeTexture3D;
+import hx.material3d.Texture3D;
 import hx.core.Hxmaker;
 import hx.display.Box;
 import hx.display.Label;
@@ -18,6 +19,8 @@ import hx.geom.Rectangle;
 import hx.geom.Vector3D;
 import hx.geometry3d.Geometry3D;
 import hx.light.Environment3D;
+import hx.light.EnvironmentIBL3D;
+import hx.light.ReflectionProbe3D;
 import hx.light.Sky3D;
 import hx.light.PointLight3D;
 import hx.material3d.Material3D;
@@ -50,6 +53,11 @@ class BenchmarkWorld {
 	private var _particleIndex:Int = 0;
 	private var _cycleFrame:Int = 0;
 	private var _colors:Array<Int> = [0x58c8b0, 0x3779be, 0xfda65c, 0x8da6db, 0x40a6c1, 0xe9d9a6];
+	private var _ibl:EnvironmentIBL3D;
+	private var _iblProbe:ReflectionProbe3D;
+	private var _iblSpheres:Array<Mesh3D> = [];
+	private var _iblBaseRoughness:Array<Float> = [];
+	private var _iblNormalTargets:Array<Material3D> = [];
 
 	public function new(stage:Stage, asset:ModelAsset) {
 		_stage = stage;
@@ -84,6 +92,11 @@ class BenchmarkWorld {
 		scene.root.spatialIndexEnabled = false;
 		_poseLod = null;
 		releaseActors();
+		while (scene.reflectionProbes.length > 0) scene.removeReflectionProbe(scene.reflectionProbes[0]);
+		_ibl = null;
+		_iblSpheres.resize(0);
+		_iblBaseRoughness.resize(0);
+		_iblNormalTargets.resize(0);
 		scene.root.removeChildren();
 		if (_overlay != null) {
 			_stage.removeChild(_overlay);
@@ -136,12 +149,15 @@ class BenchmarkWorld {
 		var height:Float = actors ? Math.max(span / 1.7778, 4.1 + (rows - 1) * 3.27) : span / 1.7778 + 1.4;
 		if (value.pose == "lod") _poseLod = new AnimationLod3D(height * 1.55, height * 1.95);
 		var cloudScene:Bool = value.kind == "clouds";
-		_camera.fieldOfView = value.perspective && value.kind != "sky" && !cloudScene ? 46 : 60;
-		_camera.orthographicHeight = value.perspective ? 0 : height;
+		var iblScene:Bool = value.kind == "ibl";
+		var showcase:Bool = iblScene && value.count == 6;
+		_camera.fieldOfView = iblScene ? 38 : value.perspective && value.kind != "sky" && !cloudScene ? 46 : 60;
+		_camera.orthographicHeight = iblScene ? 0 : value.perspective ? 0 : height;
 		_camera.far = 2000;
 		var tilt:Float = actors ? 0.85 : 1.3;
-		var aim:Float = actors ? 1.45 : cloudScene ? 2.5 : 0;
-		if (value.kind == "sky") _camera.setPosition(0, 0, 5);
+		var aim:Float = iblScene ? (showcase ? 0.85 : 1.75) : actors ? 1.45 : cloudScene ? 2.5 : 0;
+		if (iblScene) _camera.setPosition(0, showcase ? 6.28 : 2.15, showcase ? 6.38 : 7.3);
+		else if (value.kind == "sky") _camera.setPosition(0, 0, 5);
 		else if (cloudScene) _camera.setPosition(0, 1.5, 9);
 		else if (value.perspective) _camera.setPosition(0, aim + (actors ? 0.21 : 0.36) * height, height * 1.65);
 		else _camera.setPosition(0, aim + tilt * height, height * 1.5);
@@ -164,6 +180,30 @@ class BenchmarkWorld {
 				env.sun.color = 0xfff2dd;
 				env.sun.intensity = 4.4;
 			}
+			if (iblScene) {
+				env.sun.direction.setTo(0.56, -1.40, -0.46);
+				env.sun.softShadows = true;
+				env.sun.shadowStrength = 0.48;
+				env.sun.shadows = value.shadow > 0;
+				env.sun.shadowResolution = value.shadow;
+				env.sun.shadowExtent = 8.6;
+				env.sun.shadowBias = 0.0018;
+				env.sun.intensity = 1.85;
+				env.sun.color = 0xfff1df;
+				env.ambientIntensity = 0.55;
+				env.ambientColor = 0xa9bed9;
+				env.groundColor = 0x493c32;
+				env.exposure = 1.0;
+				env.skyEnabled = true;
+				env.skyCube = SampleIBL.studioCube();
+				env.skyTexture = null;
+				env.sky = null;
+				env.skyRotationY = 0;
+				env.bloomStrength = value.bloom ? 0.28 : 0;
+				env.bloomThreshold = 0.90;
+				env.fogStart = 0;
+				env.fogEnd = 0;
+			}
 			var count:Int = Cases.lights(value);
 			if (count >= 1) {
 				var fill:PointLight3D = new PointLight3D(0x68e2ff, 15, 10);
@@ -175,11 +215,13 @@ class BenchmarkWorld {
 				rim.position.setTo(4.2, 3.2, -1.5);
 				env.addLight(rim);
 			}
-			applyEnvironmentSky(env, value);
+			if (!iblScene) applyEnvironmentSky(env, value);
 			_env = env;
 			scene.environment = env;
 		}
-		if (value.kind == "sky") {
+		if (iblScene) {
+			buildIblScene(scene, value);
+		} else if (value.kind == "sky") {
 			// 留出地平线，使用同一组前景比较三种背景的开销。
 			var geometry:Geometry3D = Geometry3D.sphere(0.72, 36, 24);
 			for (i in 0...value.count) {
@@ -231,9 +273,130 @@ class BenchmarkWorld {
 		}
 		if (route == null) {
 			var floor:Bool = (actors && value.kind != "cycle") || value.kind == "crops";
-			orbit.home(0, aim, 0, cloudScene ? -25 : floor ? 1 : -88);
+			orbit.home(0, aim, 0, iblScene ? 1 : cloudScene ? -25 : floor ? 1 : -88);
 		}
+		if (iblScene) applyIblState(value);
 		scene.requestRender();
+	}
+
+	private function iblSize(value:CaseConfig):Int {
+		return value.quality == "low" ? 64 : value.quality == "medium" || value.quality == "auto" ? 128 : 192;
+	}
+
+	private function iblSamples(value:CaseConfig):Int {
+		return value.quality == "low" ? 8 : value.quality == "medium" || value.quality == "auto" ? 16 : 24;
+	}
+
+	/** 6.2 实验场景：UV 球粗糙度梯度、法线凹凸球、镜像面板与蒙皮角色，共用同一组摄影棚环境。 */
+	private function buildIblScene(scene:Scene3D, value:CaseConfig):Void {
+		var width:Float = value.count == 6 ? SampleIBL.FLOOR_SIZE : 60;
+		var floor:Mesh3D = new Mesh3D(Geometry3D.plane(width, width), value.count == 6 ? 0xffffff : 0x586979);
+		if (value.count == 6) floor.material.texture = SampleIBL.studioFloor();
+		floor.rotationX = -90;
+		floor.y = 0;
+		floor.castShadow = false;
+		floor.material.roughness = 0.94;
+		floor.material.metallic = 0;
+		scene.addChild(floor);
+		if (value.count == 6) {
+			var geometry:Geometry3D = SampleIBL.uvSphere(0.94, 64, 40);
+			var colors:Array<Int> = [0xf3f5ff, 0xf2a36a, 0xc4d5ef, 0x87d1ee, 0xffbb62, 0x0c938c];
+			var metals:Array<Float> = [1, 1, 1, 1, 0.87, 0.08];
+			var roughs:Array<Float> = [0.08, 0.31, 0.61, 0.11, 0.32, 0.20];
+			for (i in 0...6) {
+				var sphere:Mesh3D = new Mesh3D(geometry, colors[i]);
+				sphere.setPosition((i % 3 - 1) * SampleIBL.SPACING, 0.94, i < 3 ? SampleIBL.BACK_Z : SampleIBL.FRONT_Z);
+				sphere.material.metallic = metals[i];
+				sphere.material.roughness = roughs[i];
+				if (i == 4) _iblNormalTargets.push(sphere.material);
+				_iblSpheres.push(sphere);
+				_iblBaseRoughness.push(roughs[i]);
+				scene.addChild(sphere);
+			}
+			return;
+		}
+		// 两侧共用几何和材质，右侧镜像，便于核对手性。
+		var plane:Geometry3D = Geometry3D.plane(2.05, 2.65);
+		for (sign in [-1, 1]) {
+			var panel:Mesh3D = new Mesh3D(plane, 0xdda46e);
+			panel.setPosition(2.52 * sign, 1.325, -0.32);
+			panel.rotationY = -sign * 18;
+			panel.scaleX = -sign;
+			panel.material.metallic = 0.73;
+			panel.material.roughness = 0.35;
+			_iblNormalTargets.push(panel.material);
+			_iblSpheres.push(panel);
+			_iblBaseRoughness.push(0.35);
+			scene.addChild(panel);
+		}
+		var robot:Model3D = _asset.instantiate();
+		robot.setScale(1.0, 1.0, 1.0);
+		robot.setPosition(0, 0, 0.25);
+		robot.rotationY = 14;
+		robot.animation.play("Idle");
+		robot.animation.seek(0.2);
+		robot.gpuSkinning = value.skin == "gpu";
+		for (mesh in robot.meshes) {
+			if (mesh.geometry.uvs != null && _iblNormalTargets.indexOf(mesh.material) < 0) _iblNormalTargets.push(mesh.material);
+			mesh.castShadow = true;
+		}
+		scene.addChild(robot);
+		_actors.push(robot);
+	}
+
+	/** 显式应用 6.2 开关与强度：按需烘焙/共享预滤资源，材质与探针复用现有对象。 */
+	private function applyIblState(value:CaseConfig):Void {
+		var env:Environment3D = scene.environment;
+		if (env != null) {
+			env.iblEnabled = value.ibl;
+			env.iblDiffuseIntensity = Cases.iblDiffuse(value) / 100;
+			env.iblSpecularIntensity = Cases.iblSpecular(value) / 100;
+			env.iblRotationY = 0;
+			if (value.ibl && value.quality != "low") {
+				if (_ibl == null) _ibl = SampleIBL.studioIbl(iblSize(value), iblSamples(value));
+				env.ibl = _ibl;
+			} else env.ibl = null;
+		}
+		var normal:Texture3D = value.normal ? SampleIBL.normalTexture() : null;
+		var scale:Float = Cases.normalScale(value) / 100;
+		for (index in 0..._iblNormalTargets.length) {
+			var material:Material3D = _iblNormalTargets[index];
+			material.normalTexture = normal;
+			material.normalScale = index >= 2 ? scale * 0.20 : scale;
+		}
+		var offset:Float = Cases.roughnessOffset(value) / 100;
+		for (i in 0..._iblSpheres.length) {
+			var rough:Float = _iblBaseRoughness[i] + offset;
+			_iblSpheres[i].material.roughness = rough < 0.04 ? 0.04 : rough > 1 ? 1 : rough;
+		}
+		if (env != null && value.probe && value.quality != "low") {
+			if (_iblProbe == null) {
+				_iblProbe = new ReflectionProbe3D(SampleIBL.probeCube(), 128, 16);
+				_iblProbe.halfExtents.setTo(1.75, 1.70, 1.95);
+				_iblProbe.edgeBlend = 0.16;
+			}
+			_iblProbe.diffuseIntensity = Cases.iblDiffuse(value) / 100;
+			_iblProbe.specularIntensity = Cases.iblSpecular(value) / 100;
+			if (scene.reflectionProbes.indexOf(_iblProbe) < 0) {
+				if (value.count == 3) _iblProbe.center.setTo(-2.52, 1.325, -0.32);
+				else _iblProbe.center.setTo(-SampleIBL.SPACING, 0.94, SampleIBL.FRONT_Z);
+				scene.addReflectionProbe(_iblProbe);
+			}
+			if (_iblProbe.environment == null) _iblProbe.bake();
+			_iblProbe.enabled = true;
+		} else if (_iblProbe != null) {
+			_iblProbe.enabled = false;
+			scene.removeReflectionProbe(_iblProbe);
+		}
+	}
+
+	/** 6.2 面板实时调参：不重建场景、不重置镜头；采样开始前拒绝变更由上层控制。 */
+	public function updateIbl(value:CaseConfig):Bool {
+		if (config == null || config.kind != "ibl" || value.kind != "ibl" || scene.environment == null) return false;
+		config = value;
+		applyIblState(value);
+		scene.requestRender();
+		return true;
 	}
 
 	private function applyEnvironmentSky(env:Environment3D, value:CaseConfig):Void {
@@ -427,6 +590,8 @@ class BenchmarkWorld {
 		Hxmaker.setScene3D(null);
 		clear();
 		_cube = _secondCube = null;
+		_ibl = null;
+		_iblProbe = null;
 		scene.dispose();
 	}
 }

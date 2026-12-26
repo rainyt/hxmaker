@@ -1,14 +1,14 @@
 package;
 
 class Cases {
-	public static var kinds:Array<String> = ["actors","boxes","spheres","culling","particles","mixed","cycle","empty","crops","zones","sky","clouds"];
-	public static var names:Array<String> = ["GLB 骨骼角色","静态立方体","PBR 材质球","大场景裁剪","动态粒子","2D 与 3D 混合","角色资源循环","空场景","农田作物","跨区资源往返","天空盒与环境","体积云与云影"];
-	public static var units:Array<String> = ["角色数量","方块数量","球体数量","方块数量","粒子数量","角色数量","每轮角色数","场景数量","作物数量","每区实例数","材质球数量","参照物体"];
+	public static var kinds:Array<String> = ["actors","boxes","spheres","culling","particles","mixed","cycle","empty","crops","zones","sky","clouds","ibl"];
+	public static var names:Array<String> = ["GLB 骨骼角色","静态立方体","PBR 材质球","大场景裁剪","动态粒子","2D 与 3D 混合","角色资源循环","空场景","农田作物","跨区资源往返","天空盒与环境","体积云与云影","法线贴图与 IBL"];
+	public static var units:Array<String> = ["角色数量","方块数量","球体数量","方块数量","粒子数量","角色数量","每轮角色数","场景数量","作物数量","每区实例数","材质球数量","参照物体","展示内容"];
 	public static var levels:Array<Array<Int>> = [
 		[1,3,10,30,50,100,200,500],[100,500,1000,5000,10000,20000,50000],[10,50,100,250,500,1000],
-		[1000,5000,10000,20000,50000],[100,500,1000,5000,10000,20000],[1,3,10,30,50,100],[1,3,10,30],[1],[100,500,1000,5000,10000,20000],[128,512,2048,8192],[0,1,3],[1,3,5]
+		[1000,5000,10000,20000,50000],[100,500,1000,5000,10000,20000],[1,3,10,30,50,100],[1,3,10,30],[1],[100,500,1000,5000,10000,20000],[128,512,2048,8192],[0,1,3],[1,3,5],[6,3]
 	];
-	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1,1000,512,3,3];
+	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1,1000,512,3,3,6];
 
 	/** 兼容旧基线中缺失 quality 字段的记录。 */
 	public static inline function quality(c:CaseConfig):String {
@@ -133,7 +133,50 @@ class Cases {
 			|| stars(c) || atmosphere(c) || starDensity(c) != 55 || sunHeight(c) != SampleSky.NO_SUN_HEIGHT;
 	}
 
+
+	/** 6.2 开关兼容旧基线：缺失时按关闭，默认强度 100，粗糙度偏移 0。 */
+	public static inline function normal(c:CaseConfig):Bool {
+		return c != null && Reflect.field(c, "normal") == true;
+	}
+
+	public static inline function ibl(c:CaseConfig):Bool {
+		return c != null && Reflect.field(c, "ibl") == true;
+	}
+
+	public static inline function probe(c:CaseConfig):Bool {
+		return c != null && Reflect.field(c, "probe") == true;
+	}
+
+	private static function percent(c:CaseConfig, field:String):Int {
+		if (c == null) return 100;
+		var value:Dynamic = Reflect.field(c, field);
+		if (value == null) return 100;
+		var number:Float = Std.parseFloat(Std.string(value));
+		if (!Math.isFinite(number)) return 100;
+		var result:Int = Std.int(number);
+		return result < 0 ? 0 : result > 200 ? 200 : result;
+	}
+
+	public static inline function normalScale(c:CaseConfig):Int return percent(c, "normalScale");
+	public static inline function iblDiffuse(c:CaseConfig):Int return percent(c, "iblDiffuse");
+	public static inline function iblSpecular(c:CaseConfig):Int return percent(c, "iblSpecular");
+
+	public static function roughnessOffset(c:CaseConfig):Int {
+		if (c == null) return 0;
+		var value:Dynamic = Reflect.field(c, "roughnessOffset");
+		if (value == null) return 0;
+		var number:Float = Std.parseFloat(Std.string(value));
+		if (!Math.isFinite(number)) return 0;
+		var result:Int = Std.int(number);
+		return result < -50 ? -50 : result > 50 ? 50 : result;
+	}
+
+	public static inline function iblSuiteCase(c:CaseConfig):Bool {
+		return c != null && c.kind == "ibl";
+	}
+
 	public static inline function label(c:CaseConfig):String {
+		if (c.kind == "ibl") return c.count == 3 ? "镜像与蒙皮" : "摄影棚材质球";
 		var q:String = quality(c);
 		var n:Int = lights(c);
 		return names[kinds.indexOf(c.kind)] + (c.kind == "empty" || c.kind == "sky" ? "" : " × " + c.count)
@@ -150,15 +193,54 @@ class Cases {
 
 	public static function preset(kind:String, count:Int = 0):CaseConfig {
 		var cloudScene:Bool = kind == "clouds";
-		var lit:Bool = kind == "sky" || cloudScene || kind == "actors" || kind == "mixed" || kind == "spheres" || kind == "crops";
-		return {kind:kind, spatial:false, lod:false, pose:"full", perspective:kind == "sky" || cloudScene,
-			sky:kind == "sky" ? "cube" : cloudScene ? "day" : lit ? "gradient" : "off", yaw:0, regionMode:"camera", budget:kind == "zones" ? 2 : -1, hold:600, draw:(kind == "crops" || kind == "zones") ? "instance" : "plain", chunk:kind == "crops" ? 16 : 0,
+		var iblScene:Bool = kind == "ibl";
+		var lit:Bool = iblScene || kind == "sky" || cloudScene || kind == "actors" || kind == "mixed" || kind == "spheres" || kind == "crops";
+		var animation:Bool = !iblScene && (kind != "sky" && !cloudScene && kind != "zones" && kind != "crops" && kind != "empty" && kind != "boxes" && kind != "spheres");
+		return {kind:kind, spatial:false, lod:false, pose:"full", perspective:iblScene || kind == "sky" || cloudScene,
+			sky:iblScene ? "cube" : kind == "sky" ? "cube" : cloudScene ? "day" : lit ? "gradient" : "off", yaw:0, regionMode:"camera", budget:kind == "zones" ? 2 : -1, hold:600, draw:(kind == "crops" || kind == "zones") ? "instance" : "plain", chunk:kind == "crops" ? 16 : 0,
 			indexed:true, count:count == 0 ? defaults[kinds.indexOf(kind)] : count, batch:"multi", skin:"gpu",
-			shadow:actor(kind) && lit ? 512 : 0, animation:kind != "sky" && !cloudScene && kind != "zones" && kind != "crops" && kind != "empty" && kind != "boxes" && kind != "spheres",
-			lighting:lit, bloom:false, gpuTimer:true, quality:"default", lights:1,
+			shadow:iblScene ? 1024 : actor(kind) && lit ? 512 : 0, animation:animation,
+			lighting:lit, bloom:false, gpuTimer:true, quality:"default", lights:iblScene ? 0 : 1,
 			mix:0, clouds:"off", sunPreset:cloudScene ? "noon" : "off", moonPreset:"off",
 			stars:false, atmosphere:cloudScene, starDensity:55, sunHeight:cloudScene ? 25 : SampleSky.NO_SUN_HEIGHT,
-			volume:cloudScene ? "high" : "off", cloudShadow:cloudScene, volumeCoverage:55};
+			volume:cloudScene ? "high" : "off", cloudShadow:cloudScene, volumeCoverage:55,
+			normal:iblScene, ibl:iblScene, probe:iblScene, normalScale:100, iblDiffuse:100, iblSpecular:100, roughnessOffset:0};
+	}
+
+	/** 6.2 固定对照：同场景/相机/主光/背景，依次加入法线、漫射 IBL、预滤镜面反射与局部探针。 */
+	public static function iblSuite(gpuTimer:Bool):Array<CaseConfig> {
+		var result:Array<CaseConfig> = [];
+		var base:CaseConfig = preset("ibl");
+		base.normal = false;
+		base.ibl = false;
+		base.probe = false;
+		result.push(base);
+		var normalOnly:CaseConfig = preset("ibl");
+		normalOnly.ibl = false;
+		normalOnly.probe = false;
+		result.push(normalOnly);
+		var diffuse:CaseConfig = preset("ibl");
+		diffuse.ibl = true;
+		diffuse.probe = false;
+		diffuse.iblDiffuse = 100;
+		diffuse.iblSpecular = 0;
+		result.push(diffuse);
+		var specular:CaseConfig = preset("ibl");
+		specular.ibl = true;
+		specular.probe = false;
+		specular.iblDiffuse = 0;
+		specular.iblSpecular = 100;
+		result.push(specular);
+		var global:CaseConfig = preset("ibl");
+		global.probe = false;
+		result.push(global);
+		var full:CaseConfig = preset("ibl");
+		full.normal = true;
+		full.ibl = true;
+		full.probe = true;
+		result.push(full);
+		for (c in result) c.gpuTimer = gpuTimer;
+		return result;
 	}
 
 	/** P3 固定对照：同相机/光照/地面/前景，无云、原解析云、低/高档体积云及云影开关共 6 项。 */

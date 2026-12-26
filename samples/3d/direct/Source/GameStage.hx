@@ -110,7 +110,7 @@ class GameStage extends Stage {
 		_indicator = label("", 0, 26, 15, 0x55ddc7);
 		addChild(_indicator);
 		createBatchPanel();
-		addChild(label("拖拽旋转  ·  滚轮/双指缩放  ·  双击或 R 复位", 394, 26, 13, 0xc4d8e9));
+		addChild(label("拖拽旋转 · 滚轮或双指缩放 · R 复位", 386, 26, 13, 0xc4d8e9));
 		_hint = label(DEPTH_HINT, 24, 56, 15, 0xacc1df);
 		addChild(_hint);
 
@@ -159,6 +159,7 @@ class GameStage extends Stage {
 			if (_mode == 2) _status.data = message;
 			_scene.requestRender();
 		});
+		if (SafeWeb.query("normal") == "on") _robots.setNormalMap(SampleIBL.normalTexture(), 0.20);
 		_scene.addChild(_robots);
 		_lighting = new LightingPanel(_scene);
 		_lighting.x = 24;
@@ -440,7 +441,7 @@ class GameStage extends Stage {
 		if (_mode == 2) {
 			_status.data = stats.lastError != null ? stats.lastError :
 				stats.effectWarning != null ? stats.effectWarning :
-				'总计 ${stats.drawCalls}    主场景 ${stats.mainDrawCalls}    阴影 ${stats.shadowDrawCalls}${stats.shadowCached ? "（复用）" : ""}    天空 ${stats.skyDrawCalls}    粒子 ${stats.particleDrawCalls}    泛光 ${stats.bloomDrawCalls}    合批节省 ${stats.savedDrawCalls}    缓冲 ${Math.round(stats.targetBytes / 1024)} KiB';
+				'总计 ${stats.drawCalls}    主场景 ${stats.mainDrawCalls}    阴影 ${stats.shadowDrawCalls}${stats.shadowCached ? "（复用）" : ""}    天空 ${stats.skyDrawCalls}    粒子 ${stats.particleDrawCalls}    泛光 ${stats.bloomDrawCalls}    合批节省 ${stats.savedDrawCalls}    法线 ${stats.normalMappedMeshes}/${stats.normalRequestedMeshes}    IBL ${stats.iblMode}    缓冲 ${Math.round(stats.targetBytes / 1024)} KiB';
 			return;
 		}
 		var summary:String = '帧 ${stats.frames}    绘制 ${stats.drawCalls}    三角形 ${stats.triangles}    顶点缓冲 ${stats.vertexBuffers}    深度 ${stats.depthBits} 位';

@@ -125,6 +125,9 @@ class GameStage extends Stage {
 		Panel.select("volume").onchange = function(_) change();
 		Panel.input("cloudShadow").onchange = function(_) change();
 		Panel.el("volumeCoverage").oninput = function(_) onVolumeCoverageInput();
+		Panel.input("normal").onchange = Panel.input("ibl").onchange = Panel.input("probe").onchange = function(_) onIblInput();
+		for (id in ["normalScale","iblDiffuse","iblSpecular","roughnessOffset"])
+			Panel.el(id).oninput = function(_) onIblInput();
 		Panel.select("sunPreset").onchange = function(_) {
 			_sunExplicit = true;
 			if (!_sunHeightExplicit) setSunHeightControl(SampleSky.NO_SUN_HEIGHT);
@@ -134,7 +137,7 @@ class GameStage extends Stage {
 		Panel.input("stars").onchange = function(_) { _starsExplicit = true; change(); };
 		Panel.input("atmosphere").onchange = function(_) { _atmosphereExplicit = true; change(); };
 		Panel.input("sunHeight").onchange = function(_) { _sunHeightExplicit = true; change(); };
-		for (id in ["projection","spatial","lod","pose","regionMode","budget","hold","count","drawMode","indexed","chunk","batch","skin","animation","lighting","shadow","bloom","gpuTimer","quality","lights","clouds"])
+		for (id in ["projection","spatial","lod","pose","regionMode","budget","hold","drawMode","indexed","chunk","batch","skin","animation","lighting","shadow","bloom","gpuTimer","quality","lights","clouds"])
 			Panel.el(id).onchange = function(_) change();
 		Panel.el("scope").onchange = Panel.el("duration").onchange = function(_) idleHint();
 		Panel.el("reset").onclick = function(_) {
@@ -142,6 +145,10 @@ class GameStage extends Stage {
 			Panel.select("duration").value = "15";
 			_mixExplicit = _sunExplicit = _moonExplicit = _starsExplicit = _atmosphereExplicit = _sunHeightExplicit = false;
 			choose(Cases.preset("actors"));
+		};
+		Panel.select("count").onchange = function(_) {
+			if (Panel.select("kind").value == "ibl") Panel.input("animation").checked = Panel.select("count").value == "3";
+			change();
 		};
 		Panel.el("run").onclick = function(_) {
 			if (_phase == "idle") start();
@@ -205,6 +212,25 @@ class GameStage extends Stage {
 		else if (shadowParam == "off") c.cloudShadow = false;
 		var coverageParsed:Null<Int> = Std.parseInt(query.get("volumeCoverage") ?? "");
 		if (coverageParsed != null) c.volumeCoverage = coverageParsed < 0 ? 0 : coverageParsed > 100 ? 100 : coverageParsed;
+		if (c.kind == "ibl") {
+			if (query.get("view") == "skin") c.count = 3;
+			c.animation = c.count == 3;
+			if (query.get("skin") == "cpu") c.skin = "cpu";
+			var normalParam:String = query.get("normal");
+			if (normalParam == "on" || normalParam == "off") c.normal = normalParam == "on";
+			var iblParam:String = query.get("ibl");
+			if (iblParam == "on" || iblParam == "off") c.ibl = iblParam == "on";
+			var probeParam:String = query.get("probe");
+			if (probeParam == "on" || probeParam == "off") c.probe = probeParam == "on";
+			var scaleParsed:Null<Int> = Std.parseInt(query.get("normalScale") ?? "");
+			if (scaleParsed != null) c.normalScale = scaleParsed < 0 ? 0 : scaleParsed > 200 ? 200 : scaleParsed;
+			var diffuseParsed:Null<Int> = Std.parseInt(query.get("diffuse") ?? query.get("iblDiffuse") ?? "");
+			if (diffuseParsed != null) c.iblDiffuse = diffuseParsed < 0 ? 0 : diffuseParsed > 200 ? 200 : diffuseParsed;
+			var specularParsed:Null<Int> = Std.parseInt(query.get("specular") ?? query.get("iblSpecular") ?? "");
+			if (specularParsed != null) c.iblSpecular = specularParsed < 0 ? 0 : specularParsed > 200 ? 200 : specularParsed;
+			var roughParsed:Null<Int> = Std.parseInt(query.get("roughness") ?? query.get("roughnessOffset") ?? "");
+			if (roughParsed != null) c.roughnessOffset = roughParsed < -50 ? -50 : roughParsed > 50 ? 50 : roughParsed;
+		}
 		var sun:String = query.get("sun");
 		if (["off","follow","noon","dusk"].indexOf(sun) >= 0) {
 			c.sunPreset = sun;
@@ -252,8 +278,23 @@ class GameStage extends Stage {
 		c.lod = c.kind == "spheres" && c.draw != "static" && query.get("lod") == "on";
 		if (Cases.actor(c.kind) || Cases.repeated(c.kind)) c.perspective = query.get("projection") == "perspective";
 		var scope:String = query.get("scope");
-		if (scope == "spatial" || scope == "quality" || scope == "sky" || scope == "atmosphere" || scope == "volume") Panel.select("scope").value = scope;
+		if (scope == "spatial" || scope == "quality" || scope == "sky" || scope == "atmosphere" || scope == "volume" || scope == "ibl") Panel.select("scope").value = scope;
 		c.indexed = query.get("indexed") != "off";
+		if (c.kind == "ibl") {
+			// 6.2 摄影棚实验用例固定背景、镜头与主光，只由 6.2 开关控制可选效果。
+			c.sky = "cube";
+			c.yaw = 0;
+			c.perspective = true;
+			c.mix = 0;
+			c.clouds = "off";
+			c.stars = false;
+			c.atmosphere = false;
+			c.starDensity = 55;
+			c.sunHeight = SampleSky.NO_SUN_HEIGHT;
+			c.volume = "off";
+			c.cloudShadow = false;
+			c.volumeCoverage = 55;
+		}
 		choose(c);
 		lock(false);
 		_timer = Browser.window.setInterval(paint, 300);
@@ -265,11 +306,13 @@ class GameStage extends Stage {
 		var repeated:Bool = Cases.repeated(c.kind);
 		var actor:Bool = Cases.actor(c.kind);
 		Panel.el("geometrySettings").hidden = !repeated && !actor && c.kind != "sky";
-		Panel.el("modelSettings").hidden = Panel.el("poseSettings").hidden = !actor;
+		Panel.el("modelSettings").hidden = !actor && !(c.kind == "ibl" && c.count == 3);
+		Panel.el("poseSettings").hidden = !actor;
+		Panel.el("iblSettings").hidden = c.kind != "ibl";
 		Panel.el("viewSettings").hidden = !actor && !repeated;
 		Panel.el("spatialSetting").hidden = !repeated;
 		Panel.el("lodSetting").hidden = c.kind != "spheres";
-		Panel.el("skySettings").hidden = !c.lighting;
+		Panel.el("skySettings").hidden = !c.lighting || c.kind == "ibl";
 		Panel.select("sky").value = c.lighting ? Cases.sky(c) : "gradient";
 		Panel.select("yaw").value = Std.string(c.yaw);
 		Panel.input("mix").value = Std.string(Cases.mix(c));
@@ -298,7 +341,7 @@ class GameStage extends Stage {
 		var i:Int = Cases.kinds.indexOf(c.kind);
 		Panel.text("unit", Cases.units[i]);
 		Panel.el("count").textContent = "";
-		for (n in Cases.levels[i]) Panel.option("count", Std.string(n), Std.string(n));
+		for (n in Cases.levels[i]) Panel.option("count", Std.string(n), c.kind == "ibl" ? (n == 3 ? "镜像与蒙皮" : "材质球") : Std.string(n));
 		Panel.select("count").value = Std.string(c.count);
 		Panel.select("drawMode").value = c.draw;
 		Panel.select("indexed").value = c.indexed ? "yes" : "no";
@@ -312,12 +355,24 @@ class GameStage extends Stage {
 		Panel.input("gpuTimer").checked = c.gpuTimer;
 		Panel.select("quality").value = Cases.quality(c);
 		Panel.select("lights").value = Std.string(Cases.lights(c));
+		Panel.input("normal").checked = Cases.normal(c);
+		Panel.input("ibl").checked = Cases.ibl(c);
+		Panel.input("probe").checked = Cases.probe(c);
+		Panel.input("normalScale").value = Std.string(Cases.normalScale(c));
+		Panel.text("normalScaleValue", Cases.normalScale(c) + "%");
+		Panel.input("iblDiffuse").value = Std.string(Cases.iblDiffuse(c));
+		Panel.text("iblDiffuseValue", Cases.iblDiffuse(c) + "%");
+		Panel.input("iblSpecular").value = Std.string(Cases.iblSpecular(c));
+		Panel.text("iblSpecularValue", Cases.iblSpecular(c) + "%");
+		Panel.input("roughnessOffset").value = Std.string(Cases.roughnessOffset(c));
+		Panel.text("roughnessOffsetValue", Cases.roughnessOffset(c) + "%");
 		if (!displayOnly) change();
 	}
 
 	private function change():Void {
 		var kind:String = Panel.select("kind").value;
 		var actor:Bool = Cases.actor(kind);
+		var iblKind:Bool = kind == "ibl";
 		var repeated:Bool = Cases.repeated(kind);
 		var draw:String = kind == "zones" ? "instance" : repeated ? Panel.select("drawMode").value : "plain";
 		Panel.select("drawMode").disabled = !repeated;
@@ -330,13 +385,19 @@ class GameStage extends Stage {
 		Panel.input("lighting").disabled = noLights;
 		var lit:Bool = !noLights && Panel.input("lighting").checked;
 		Panel.select("count").disabled = kind == "empty";
-		Panel.select("batch").disabled = Panel.select("skin").disabled = !actor;
+		var iblSkin:Bool = iblKind && Panel.select("count").value == "3";
+		Panel.select("batch").disabled = !actor && !iblSkin;
+		Panel.select("skin").disabled = !actor && !iblSkin;
+		Panel.el("modelSettings").hidden = !actor && !iblSkin;
+		Panel.el("iblSettings").hidden = !iblKind;
 		Panel.select("shadow").disabled = Panel.input("bloom").disabled = Panel.select("lights").disabled = !lit;
-		Panel.input("animation").disabled = !actor && kind != "particles" && kind != "culling" && !(kind == "crops" && draw == "instance");
+		Panel.input("animation").disabled = !actor && kind != "particles" && kind != "culling" && !iblSkin && !(kind == "crops" && draw == "instance");
 		if (Panel.input("animation").disabled) Panel.input("animation").checked = false;
 		var sky:String = lit ? Panel.select("sky").value : "off";
 		var procSky:Bool = lit && SampleSky.isProcedural(sky);
-		Panel.el("skySettings").hidden = !lit;
+		Panel.el("skySettings").hidden = !lit || iblKind;
+		for (id in ["normal","ibl","probe","normalScale","iblDiffuse","iblSpecular","roughnessOffset"])
+			Panel.input(id).disabled = !lit;
 		var cloudsValue:String = Panel.select("clouds").value;
 		var sunValue:String = Panel.select("sunPreset").value;
 		var moonValue:String = Panel.select("moonPreset").value;
@@ -351,9 +412,17 @@ class GameStage extends Stage {
 		Panel.text("volumeCoverageValue", coverageValue + "%");
 		var mixPercent:Int = mixValue();
 		Panel.text("mixValue", mixPercent + "%");
+		var normalScalePercent:Int = normalScaleValue();
+		var iblDiffusePercent:Int = iblPercentValue("iblDiffuse");
+		var iblSpecularPercent:Int = iblPercentValue("iblSpecular");
+		var roughnessPercent:Int = roughnessOffsetValue();
+		Panel.text("normalScaleValue", normalScalePercent + "%");
+		Panel.text("iblDiffuseValue", iblDiffusePercent + "%");
+		Panel.text("iblSpecularValue", iblSpecularPercent + "%");
+		Panel.text("roughnessOffsetValue", roughnessPercent + "%");
 		// 正交相机的背景射线彼此平行；六面、程序化、混合以及云/日月叠加渐变都需要透视相机。
 		var perspectiveOverlay:Bool = sky != "off" && (cloudsValue != "off" || sunValue != "off" || moonValue != "off");
-		var perspectiveSky:Bool = sky == "cube" || SampleSky.isProcedural(sky) || sky == "blend" || perspectiveOverlay;
+		var perspectiveSky:Bool = iblKind || sky == "cube" || SampleSky.isProcedural(sky) || sky == "blend" || perspectiveOverlay;
 		if (perspectiveSky) Panel.select("projection").value = "perspective";
 		Panel.select("projection").disabled = perspectiveSky;
 		Panel.select("yaw").disabled = !SampleSky.isRotatable(sky);
@@ -387,19 +456,72 @@ class GameStage extends Stage {
 			stars:procSky && starsValue, atmosphere:procSky && atmoValue,
 			starDensity:procSky ? densityValue : 55, sunHeight:procSky ? sunHeightValue : SampleSky.NO_SUN_HEIGHT,
 			volume:procSky ? volumeValue : "off", cloudShadow:procSky && volumeValue != "off" && cloudShadowValue,
-			volumeCoverage:procSky && volumeValue != "off" ? coverageValue : 55
+			volumeCoverage:procSky && volumeValue != "off" ? coverageValue : 55,
+			normal:iblKind && Panel.input("normal").checked, ibl:iblKind && Panel.input("ibl").checked, probe:iblKind && Panel.input("probe").checked,
+			normalScale:iblKind ? normalScalePercent : 100, iblDiffuse:iblKind ? iblDiffusePercent : 100,
+			iblSpecular:iblKind ? iblSpecularPercent : 100, roughnessOffset:iblKind ? roughnessPercent : 0
 		};
 		if (_world != null) {
 			var previous:CaseConfig = _world.config;
-			if (previous != null && _world.scene.environment != null && sameSceneSettings(previous, _config) && _world.updateSky(_config)) {
-				Panel.text("caseName", Cases.label(_config));
-				idleHint();
-				return;
+			if (previous != null && _world.scene.environment != null && sameSceneSettings(previous, _config)) {
+				if (iblKind && _world.updateIbl(_config)) {
+					Panel.text("caseName", Cases.label(_config));
+					idleHint();
+					return;
+				}
+				if (!iblKind && _world.updateSky(_config)) {
+					Panel.text("caseName", Cases.label(_config));
+					idleHint();
+					return;
+				}
 			}
 			_world.configure(_config);
 			resetWindow();
 			idleHint();
 		}
+	}
+
+	/** 6.2 实时面板调参：只更新材质、环境 IBL 强度与探针开关，不重建场景或重置镜头。 */
+	private function onIblInput():Void {
+		if (_config == null || _config.kind != "ibl") return;
+		var normalScalePercent:Int = normalScaleValue();
+		var iblDiffusePercent:Int = iblPercentValue("iblDiffuse");
+		var iblSpecularPercent:Int = iblPercentValue("iblSpecular");
+		var roughnessPercent:Int = roughnessOffsetValue();
+		Panel.text("normalScaleValue", normalScalePercent + "%");
+		Panel.text("iblDiffuseValue", iblDiffusePercent + "%");
+		Panel.text("iblSpecularValue", iblSpecularPercent + "%");
+		Panel.text("roughnessOffsetValue", roughnessPercent + "%");
+		if (_phase != "idle" || _world == null) return;
+		_config.normal = Panel.input("normal").checked;
+		_config.ibl = Panel.input("ibl").checked;
+		_config.probe = Panel.input("probe").checked;
+		_config.normalScale = normalScalePercent;
+		_config.iblDiffuse = iblDiffusePercent;
+		_config.iblSpecular = iblSpecularPercent;
+		_config.roughnessOffset = roughnessPercent;
+		if (_world.updateIbl(_config)) {
+			Panel.text("caseName", Cases.label(_config));
+			Panel.text("status", "已实时更新 6.2 法线 / IBL 参数，镜头保持不变。");
+			return;
+		}
+		change();
+	}
+
+	private function iblPercentValue(id:String):Int {
+		var raw:String = Panel.input(id).value;
+		var parsed:Null<Int> = Std.parseInt(raw);
+		if (parsed == null) return 100;
+		return parsed < 0 ? 0 : parsed > 200 ? 200 : parsed;
+	}
+
+	private function normalScaleValue():Int return iblPercentValue("normalScale");
+
+	private function roughnessOffsetValue():Int {
+		var raw:String = Panel.input("roughnessOffset").value;
+		var parsed:Null<Int> = Std.parseInt(raw);
+		if (parsed == null) return 0;
+		return parsed < -50 ? -50 : parsed > 50 ? 50 : parsed;
 	}
 
 	/** 星空密度滑块高频路径：只更新现有 Sky3D.starDensity，避免重建场景。 */
@@ -492,7 +614,9 @@ class GameStage extends Stage {
 			Panel.select("scope").value == "sky" ? "6 项天空对照，相同视角与前景比较渐变、单/双天空、程序化日月与低/高云。" :
 			Panel.select("scope").value == "atmosphere" ? "6 项 P2 对照：相同镜头/前景比较夜景星空关开、日落大气关开与白天大气关开。" :
 			Panel.select("scope").value == "volume" ? "6 项 P3 对照：相同镜头/光照/地面比较无云、解析云与低/高体积云及云影。" :
+			Panel.select("scope").value == "ibl" ? "6 项固定对照，分别比较法线、环境漫射、镜面反射和局部探针。" :
 			_config.kind == "sky" && !all ? "拖拽环视天空，选择 0 个材质球可单独观察背景。" :
+			_config.kind == "ibl" && !all ? (_config.count == 3 ? "左右面板采用相反的 X 缩放。可切换 CPU 与 GPU 蒙皮。" : "切换局部探针看左前球，切换法线贴图看前排金球。") :
 			Panel.select("scope").value == "regions" ? "9 项固定对照，覆盖三种处理方式和三档预算。" :
 			_config.kind == "zones" && !all ? "采样时依次经过 A、B、C，再返回并卸载。" :
 			Panel.select("scope").value == "geometry" ? "20 项索引和提交方式对照，每项预热 2 秒。" :
@@ -535,6 +659,7 @@ class GameStage extends Stage {
 			case "sky": Cases.skySuite(_config.gpuTimer);
 			case "atmosphere": Cases.atmosphereSuite(_config.gpuTimer);
 			case "volume": Cases.volumeSuite(_config.gpuTimer);
+			case "ibl": Cases.iblSuite(_config.gpuTimer);
 			default: [_config];
 		};
 		_index = 0;
@@ -625,6 +750,15 @@ class GameStage extends Stage {
 			volumeCoverageRequested:Cases.volumeCoverage(_world.config), skyVolume:stats.skyVolume,
 			skyVolumeSteps:stats.skyVolumeSteps, skyVolumeReads:stats.skyVolumeReads,
 			skyCloudShadow:stats.skyCloudShadow, skyCloudShadowReads:stats.skyCloudShadowReads,
+			normalRequested:Cases.normal(_world.config), iblRequested:Cases.ibl(_world.config), probeRequested:Cases.probe(_world.config),
+			normalScaleRequested:Cases.normalScale(_world.config), iblDiffuseRequested:Cases.iblDiffuse(_world.config),
+			iblSpecularRequested:Cases.iblSpecular(_world.config), roughnessOffsetRequested:Cases.roughnessOffset(_world.config),
+			normalRequestedMeshes:stats.normalRequestedMeshes, normalMappedMeshes:stats.normalMappedMeshes,
+			normalTextureReads:stats.normalTextureReads, normalWarning:stats.normalWarning,
+			iblActive:stats.iblActive, iblMode:stats.iblMode, iblProbeMeshes:stats.iblProbeMeshes, iblGlobalMeshes:stats.iblGlobalMeshes,
+			iblAtlasWidth:stats.iblAtlasWidth, iblAtlasHeight:stats.iblAtlasHeight, iblAtlasBytes:stats.iblAtlasBytes,
+			iblBakeSamples:stats.iblBakeSamples, iblDiffuseReads:stats.iblDiffuseReads, iblSpecularReads:stats.iblSpecularReads,
+			iblWarning:stats.iblWarning,
 			device:caps == null ? null : {
 				textureSlots:caps.textureSlots, vertexUniformVectors:caps.vertexUniformVectors, maxTextureSize:caps.maxTextureSize,
 				maxCubeMapSize:caps.maxCubeMapSize, maxRenderbufferSize:caps.maxRenderbufferSize, maxShadowSize:caps.maxShadowSize,
@@ -652,6 +786,12 @@ class GameStage extends Stage {
 			signature += Json.stringify(["skyP3", Cases.volume(c), Cases.cloudShadow(c), Cases.volumeCoverage(c),
 				stats.skyVolume, stats.skyVolumeSteps, stats.skyVolumeReads, stats.skyCloudShadow, stats.skyCloudShadowReads,
 				stats.skyWarning != null]);
+		}
+		if (Cases.iblSuiteCase(c) || Cases.normal(c) || Cases.ibl(c) || Cases.probe(c) || Cases.normalScale(c) != 100
+			|| Cases.iblDiffuse(c) != 100 || Cases.iblSpecular(c) != 100 || Cases.roughnessOffset(c) != 0) {
+			signature += Json.stringify(["lighting62", Cases.normal(c), Cases.ibl(c), Cases.probe(c), Cases.normalScale(c),
+				Cases.iblDiffuse(c), Cases.iblSpecular(c), Cases.roughnessOffset(c), stats.iblMode, stats.normalMappedMeshes > 0,
+				stats.iblProbeMeshes > 0, stats.normalWarning != null, stats.iblWarning != null, stats.iblAtlasWidth, stats.iblBakeSamples]);
 		}
 		if (!Cases.skyExtended(c) && c.lighting && c.sky != null && c.sky != "off") {
 			// 旧天空设置保持旧签名；实际模式未按请求生效或出现回退时附加实际信息，避免误比。

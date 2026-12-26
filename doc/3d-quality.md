@@ -34,8 +34,8 @@ GPU 计时状态由 `scene.stats.gpuTimerState` 与 `DeviceCapabilities3D.gpuTim
 ```haxe
 import hx.render3d.SceneQuality3D;
 
-scene.quality = SceneQuality3D.low();     // 关闭阴影、泛光与局部光
-scene.quality = SceneQuality3D.medium();  // 阴影上限 512，局部光至多 1，关闭泛光
+scene.quality = SceneQuality3D.low();     // 关闭阴影、泛光、局部光与 IBL，法线上限 256
+scene.quality = SceneQuality3D.medium();  // 阴影上限 512，局部光至多 1，关闭泛光；法线上限 1024，IBL 宽度上限 128
 scene.quality = SceneQuality3D.high();    // 保留全部请求
 scene.quality = SceneQuality3D.auto();    // 按设备推荐档保守生效
 
@@ -47,10 +47,10 @@ scene.quality = custom;
 scene.requestRender();                     // 手动重绘场景在修改字段后请求重绘
 ```
 
-- `tier` 切换到不同档位会重置 `allowShadows`、`allowBloom`、`maxShadowSize` 和 `maxLocalLights` 为该档默认值，之后可继续单独修改。
+- `tier` 切换到不同档位会重置阴影、泛光、局部光以及 6.2 的 `allowNormalMaps`、`maxNormalTextureSize`、`allowIBL`、`maxIBLSize` 为该档默认值，之后可继续单独修改。低档法线保留但上限 256、IBL 与探针关闭；中档法线上限 1024、IBL 图集宽度上限 128；高档/默认档不额外限制。
 - `maxShadowSize = 0` 与 `maxLocalLights < 0` 表示不额外限制。实际阴影边长还会被 `sun.shadowResolution`、画质上限和设备 `maxShadowSize` 共同截断；实际局部光数量还会被 `environment.lights.length` 与 `Environment3D.MAX_LOCAL_LIGHTS` 截断。
 - 自动档先取 `device.recommended` 的档位上限，再叠加配置对象上的自定义上限。设备能力尚未建立时保守按低档处理，重新挂接后会恢复。
-- 后端每帧只把有效结果解析到标量字段，不创建数组或对象，不逐物件判断画质。关闭阴影时释放阴影目标且不传主光视锥给队列；关闭泛光时释放泛光目标；关闭局部光时不编译或使用局部光程序，并把打包数量设为 0。切回高档后按原请求重新分配和提交。6.1 动态云层同样按生效档位限制：低档关闭、中档至多低档、高档或默认档尊重 `Sky3D.clouds` 请求，自动档跟随设备推荐档；详见 [6.1 扩展天空](3d-lighting.md#61-扩展天空混合程序化日月与动态云)。
+- 后端每帧只把有效结果解析到标量字段，不创建数组或对象，不逐物件判断画质。关闭阴影时释放阴影目标且不传主光视锥给队列；关闭泛光时释放泛光目标；关闭局部光时不编译或使用局部光程序，并把打包数量设为 0。切回高档后按原请求重新分配和提交。6.1 动态云层同样按生效档位限制：低档关闭、中档至多低档、高档或默认档尊重 `Sky3D.clouds` 请求，自动档跟随设备推荐档；详见 [6.1 扩展天空](3d-lighting.md#61-扩展天空混合程序化日月与动态云)。6.2 的法线贴图、环境 IBL 与反射探针只限制调用方已开启的效果，关闭或超限时回退几何法线/原半球环境并写入 `normalWarning`、`iblWarning` 与实际路径字段；详见 [6.2 说明](3d-lighting.md#62-法线贴图环境-ibl-与局部反射探针)。
 - `scene.stats` 记录实际生效结果：`requestedQuality`（`default` 或档位字符串）、`effectiveQuality`、`effectiveShadows`、`effectiveShadowSize`、`effectiveLocalLights`、`effectiveBloom` 和 `gpuTimerState`。启用性能宏时，`profile.shadowSize` 与 `profile.localLights` 也记录同样结果。
 - 关闭所有已请求的效果也不会新增绘制次数或离屏合成；泛光、阴影等仍使用原有按需目标。
 

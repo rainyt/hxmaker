@@ -55,7 +55,9 @@ class Recorder {
 		"hardwareInstances","fallbackInstances","staticBatches",
 		"stateQueries","residencyMs","usedResources","idleResources","activeBytes","idleBytes","overBudgetBytes",
 		"spatialTests","spatialSkipped","spatialBuilds","spatialRefits","lodMeshes","lodSavedTriangles","poseUpdates","poseReuses","poseSkipped",
-		"effectiveShadowSize","effectiveLocalLights","effectiveBloom","skyTextureReads","skyBlend"
+		"effectiveShadowSize","effectiveLocalLights","effectiveBloom","skyTextureReads","skyBlend",
+		"normalRequestedMeshes","normalMappedMeshes","normalTextureReads",
+		"iblGlobalMeshes","iblProbeMeshes","iblAtlasBytes","iblBakeSamples","iblDiffuseReads","iblSpecularReads"
 	];
 
 	public function new() {
@@ -162,6 +164,15 @@ class Recorder {
 		_totals[i++] += s.effectiveBloom ? 1 : 0;
 		_totals[i++] += s.skyTextureReads;
 		_totals[i++] += s.skyBlend;
+		_totals[i++] += s.normalRequestedMeshes;
+		_totals[i++] += s.normalMappedMeshes;
+		_totals[i++] += s.normalTextureReads;
+		_totals[i++] += s.iblGlobalMeshes;
+		_totals[i++] += s.iblProbeMeshes;
+		_totals[i++] += s.iblAtlasBytes;
+		_totals[i++] += s.iblBakeSamples;
+		_totals[i++] += s.iblDiffuseReads;
+		_totals[i++] += s.iblSpecularReads;
 		_created += p.createdResources;
 		_released += p.releasedResources;
 		_reuploads += p.reuploads;

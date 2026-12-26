@@ -5,7 +5,7 @@ class SafeWeb {
 	#if (js && html5)
 	public static function hasDom():Bool {
 		try {
-			if (!js.Syntax.code("typeof window !== 'undefined' && typeof document !== 'undefined'")) return false;
+			if (js.Syntax.code("typeof window === 'undefined' || typeof document === 'undefined'")) return false;
 			var doc:Dynamic = js.Browser.document;
 			return doc != null && Reflect.isFunction(Reflect.field(doc, "querySelector"));
 		} catch (_:Dynamic) {

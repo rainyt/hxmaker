@@ -27,7 +27,7 @@ scene.environment = env;
 ```
 
 - 主方向光的 `direction` 表示世界空间中的光线传播方向。局部光使用世界坐标，最多三盏。给点光源设置非零 `direction` 即可作为聚光灯，`innerAngle` 与 `outerAngle` 是以度为单位的内外半角。
-- `ambientColor`、`groundColor` 和 `ambientIntensity` 控制上下半球环境光。`skyTexture` 可使用等距柱状全景纹理，未指定时使用渐变天空。背景在不透明物体之后、半透明物体之前绘制，只填充未被场景遮住的像素。环境反射采用半球近似，不从全景纹理计算预过滤反射。
+- `ambientColor`、`groundColor` 和 `ambientIntensity` 控制上下半球环境光。`skyTexture` 可使用等距柱状全景纹理，未指定时使用渐变天空。背景在不透明物体之后、半透明物体之前绘制，只填充未被场景遮住的像素。未设置 `Environment3D.ibl` 时环境反射仍采用原半球近似，不从全景纹理计算预过滤反射；可选的 6.2 IBL 资源与局部反射探针见下文。
 - `fogEnd > fogStart` 时启用距离雾。`exposure` 控制曝光，`toneMapping` 控制电影色调映射近似。环境、材质和节点参数发生变化时，手动重绘模式需调用 `scene.requestRender()`。
 
 ## 材质与 GLB
@@ -43,7 +43,7 @@ mesh.castShadow = true;
 
 光照采用 GGX 微表面分布、Schlick 菲涅耳与几何遮蔽近似。使用近似伽马转换，颜色输出为预乘透明度。内置球体使用平滑径向法线，普通三角形缺少法线时生成面法线。GPU 与 CPU 蒙皮都变换法线，模型缩放通过逆转置处理。
 
-`assets.loadModel("assets/robot.glb", true)` 会额外解码金属度与粗糙度贴图、环境遮蔽贴图和自发光贴图。默认第二个参数为 false，保留原有的基础色贴图加载成本。材质标量不影响多纹理合批。带额外表面贴图的材质会使用单材质路径。当前使用几何法线，切线空间法线贴图尚未接入。
+`assets.loadModel("assets/robot.glb", true)` 会额外解码金属度与粗糙度贴图、法线贴图、环境遮蔽贴图和自发光贴图。默认第二个参数为 false，保留原有的基础色贴图加载成本，不额外解码法线或切线上传。材质标量不影响多纹理合批；启用额外表面贴图的材质（含法线）使用单材质路径。材质可用 `normalTexture`、`normalScale` 启用切线空间法线贴图，详见下文 6.2 节。
 
 ## 阴影与缓存
 
@@ -124,7 +124,7 @@ scene.requestRender();
 - **动态云层**：`sky.clouds` 为 `off`、`low` 或 `high`，`cloudScale`、`cloudCoverage`（0..1，0 无云，越大云越多，默认 0.48）、`cloudSoftness`（默认 0.28）与 `cloudOffsetX/Y` 控制尺度、云量、柔和度和风向偏移。云使用单遍解析二维噪声平面投影：低档 2 层、高档 3 层并做权重归一化，同一覆盖值在低/高云下云量一致；散列不使用三角函数且中间值保持有界，适合 mediump 精度，避免大常数在低精度下失去小数。云不生成纹理、不使用体积步进；无云档请求、当前档被画质关闭或无提交时不产生云计算。
 - **画质约束**：按 `SceneQuality3D` 的生效档位限制，低档关闭云，中档至多低档，高档或默认档尊重请求，自动档按设备推荐档；引擎不修改调用方 `Sky3D` 或 `Environment3D`。
 - **统计与降级**：`scene.stats.skyMode`（`gradient`、`procedural`、`cube`、`panorama`、`cubeBlend`、`panoramaBlend` 或关闭时为 null）、`skyBlend`、`skyClouds`、`skyTextureReads`、`skySun`、`skyMoon`、`skyStars`、`skyAtmosphere`、`skyWarning` 记录实际结果；`skyTextureReads` 是着色器每像素纹理采样估算（单层 1、双纹理 2、程序化/渐变 0），不是硬件实际采样次数，也不含云/星空函数内部散列计算。关闭、未提交或重置时清零。扩展着色器按有限功能位缓存并按实际使用声明 uniform，索引与泛光程序分离：无纹理且无云的渐变/程序化不声明旋转参数；P2 只增加程序化天空变体位并避开旧位；打包后最坏情况不超过 16 个片元向量（细节以驱动与真实设备为准）。失败时缓存原因：P2 变体优先尝试同基础天空的 P1 变体，仍失败再回退基础天空；切换天空配置、实际选中纹理、第二张纹理或设备恢复后重试/清理；关闭天空或错误恢复后释放错误/失败缓存对纹理的强引用。多槽 Cubemap/全景独立绑定并恢复各槽位的二维与立方体绑定、原始 `activeTexture`；上传失败恢复原绑定并清除对应绑定缓存，且不登记驻留统计。
-- **边界与限制**：混合仅支持同类纹理；程序化天空不叠加环境贴图；P2 为可控星空与有界美术近似大气（不是物理散射模拟）；P3 为有界步进的体积云近似与单采样云影，不是物理流体或体积光散射；没有从天空纹理计算的 IBL/反射（6.2 后续）。示例驱动云偏移、星相位与体积云风偏移，引擎本身不包含时间、天气或日历逻辑。
+- **边界与限制**：混合仅支持同类纹理；程序化天空不叠加环境贴图；P2 为可控星空与有界美术近似大气（不是物理散射模拟）；P3 为有界步进的体积云近似与单采样云影，不是物理流体或体积光散射；6.2 起可从调用方提供的 Cubemap 显式烘焙环境 IBL 与局部反射探针，详见下一节；不做逐帧六面场景捕获。示例驱动云偏移、星相位与体积云风偏移，引擎本身不包含时间、天气或日历逻辑。
 
 示例入口：[程序化天空与高云](http://127.0.0.1:8766/?case=sky&sky=procedural&clouds=high)、[双六面混合 50%](http://127.0.0.1:8766/?case=sky&sky=blend&mix=50)、[天空对照套件](http://127.0.0.1:8766/?case=sky&scope=sky)；直绘示例支持 `?sky=procedural&clouds=high`、`?sky=blend&mix=50` 与 `sun=follow|noon|dusk|off`、`moon=night|follow|off`。程序化/混合未显式指定日月时示例默认使用朝前可见的 `dusk` 与 `night` 预设；`follow` 保持真实主光反向跟随。直绘按钮自动开启的日月在切回原渐变/六面/关闭时会取消，URL 显式指定的预设保留。旧 `sky=gradient|cube|off` 默认仍不叠加日月和云，保留原有场景。另可在混合页使用 `mix=33` 等任意 0..100 权重。以上界面、着色器兼容性、实际帧耗时和移动端表现均待人工在浏览器与真机验证。
 
@@ -150,7 +150,7 @@ sky.atmosphereForward = 0.65;        // 0..1，Mie 风格前向光晕
 - **画质约束**：按 `SceneQuality3D` 生效档位限制。低档回退 P1（正常画质策略关闭星空和大气，实际档位记录为 `off`，与请求差异保留在面板/报告/签名中，不设置降级警告，因此正常质量对照不会被丢弃）；中档使用低成本变体（星空 2 层、大气简化渐变/前向项），高档及默认档尊重请求，自动档遵循设备推荐有效档；强度/密度为 0 时不走对应 shader。只有实际着色器失败、缺少有效方向等异常才记录警告。示例可在 `?quality=low|medium|high|auto` 组合下观察档位，实际档位写入统计。
 - **开销与回退**：只在程序化基础天空上增加有限功能位变体，不使用每帧对象/字符串拼接或额外 draw。P2 变体编译或绘制失败时缓存原因，优先回退可用 P1 变体，仍失败再回退基础天空；切换配置、纹理或设备恢复后清理，GL 状态照常恢复。关闭或重置后实际星空/大气档位归零，不保留视觉效果。`scene.stats.skyStars`、`skyAtmosphere` 为 `off|low|high`，`skyTextureReads` 仍按基础天空模式计算（程序化 0）。
 - **示例入口**：性能实验室支持 `?case=sky&sky=night`（默认可见星空、夜空渐变与月亮）、`?case=sky&sky=sunset`（默认可见低角度太阳、暖色日落与散射）、`?case=sky&sky=day`，可组合 `stars=on|off`、`atmosphere=on|off`、`clouds=off|low|high`、`starDensity=0..100`、`sunHeight=-90..90` 与 `quality`；固定 P2 对照为 `?case=sky&scope=atmosphere`（6 项：夜景星空关/开、日落大气关/开、白天大气关/开，保持相同色板、日月、相机与前景）。直绘支持 `?sky=night|sunset|day` 及同类 `stars`、`atmosphere`、`starDensity`、`sunHeight`、`clouds`、`quality` 参数，按钮循环 8 种天空模式；URL 显式值保留，自动日月/星空/大气/太阳高度随模式切换。非天空配置相同时示例复用场景、镜头与动画，星空密度与混合滑块走现有对象快路径，采样准备仍重置到固定初始状态。
-- **待验证与后续**：以上仅完成 Haxe 编译与静态检查；真实 WebGL1/WebGL2、移动端和小游戏上的 GLSL ES 1.00 编译、mediump 精度、视觉质量、实际耗时、显存和上下文恢复均待人工验证。P3 体积云与云影见下一节；6.2 基于天空纹理的 IBL/反射尚未实现。
+- **待验证与后续**：以上仅完成 Haxe 编译与静态检查；真实 WebGL1/WebGL2、移动端和小游戏上的 GLSL ES 1.00 编译、mediump 精度、视觉质量、实际耗时、显存和上下文恢复均待人工验证。P3 体积云与云影见下一节；6.2 法线贴图、IBL 与反射探针见文末 6.2 节。
 
 ### 体积云与云影（6.1 P3）
 
@@ -194,3 +194,75 @@ env.sky.volume = vol;
 - **统计**：`scene.stats.skyVolume` 为 `off|low|high`（无天空提交为 null），`skyVolumeSteps` 为 0/3/7 步积分预算，`skyVolumeReads` 为体积估算采样上限 0/4/8（启用时包含 1 次细节采样），`skyCloudShadow` 与 `skyCloudShadowReads`（0/1）只按实际已提交的受光云影绘制记录，`skyWarning` 记录回退原因；`skyTextureReads` 仍只估算基础天空纹理模式（程序化为 0）。这些是着色器采样/步数估算而非硬件计数器；关闭、重置或失效时同步清零。
 - **示例入口**：性能实验室新增 `?case=clouds`（体积云与云影场景：天空、日光、浅色大地面、参照球体，默认高档体积与云影，可拖拽/缩放）和 `?case=clouds&scope=volume` 六项固定对照（无云、原解析云高清、低档无影/有影、高档无影/有影，同相机/主光方向、光照、地面与前景）；支持 `?case=sky&sky=day&volume=high`、`?sky=night&volume=high`、`?sky=sunset&volume=low`，参数 `volume=off|low|high`、`cloudShadow=on|off`、`volumeCoverage=0..100` 与 `quality`。面板提供体积云档位、云影开关和覆盖滑块；已有 `Sky3D`/`VolumeClouds3D` 时覆盖滑块只改参数不重建场景、镜头或风相位，切换天空/体积参数沿用环境与镜头并保留显式预设，风偏移按周期 1 包裹保持有界。直绘支持 `?sky=day&volume=high&cloudShadow=on` 及同类 `volume`、`cloudShadow`、`volumeCoverage` 参数。旧 URL、套件、基线与默认路径不触发 P3 资源。
 - **验证范围** 已用本地浏览器固定视角截图比较云团轮廓和地平线过渡。运动稳定性、GPU 耗时、移动端精度、设备降级及上下文恢复仍需单独验证。
+
+## 6.2 法线贴图、环境 IBL 与局部反射探针
+
+[摄影棚材质球](http://127.0.0.1:8766/?case=ibl) · [镜像与蒙皮](http://127.0.0.1:8766/?case=ibl&view=skin) · [固定对照](http://127.0.0.1:8766/?case=ibl&scope=ibl)
+
+三项功能都在已有的受光材质主通道内计算。未配置时仍使用几何法线和半球环境光。背景贴图、环境照明和局部反射可独立设置。启用这些效果不会触发场景重绘到额外的颜色目标，也不需要每帧捕获六面图。
+
+### 切线空间法线贴图
+
+```haxe
+// 模型加载时显式开启扩展表面贴图。
+assets.loadModel("assets/robot.glb", true);
+
+// 也可以给有 UV 的自建网格单独赋值。
+mesh.material.normalTexture = normalMap;
+mesh.material.normalScale = 0.8;
+```
+
+法线纹理按线性 RGB 解码，`normalScale` 只缩放局部 XY，零值跳过扰动。GLB 扩展加载保留模型的 `normalTexture.scale`、`TEXCOORD_0` 和显式 `TANGENT`。默认模型加载不解码独立法线纹理，也不保留额外的切线流。
+
+缺少显式切线时，`Geometry3D.ensureTangents()` 首次按三角形 UV 导数生成并缓存切线与手性。退化梯度留下零切线，使该点回到几何法线。存在镜像 UV 接缝的模型应在接缝处拆顶点，优先携带烘焙时的切线。GPU 蒙皮、CPU 蒙皮、实例化和静态合批都会处理切线方向与镜像符号。深度绘制可复用相同的顶点缓冲，不采样法线贴图。
+
+### 环境光照与预过滤反射
+
+```haxe
+import hx.light.Environment3D;
+import hx.light.EnvironmentIBL3D;
+import hx.light.ReflectionProbe3D;
+
+var env:Environment3D = new Environment3D();
+// cube 是调用方已准备好的六面 RGBA8 资源。在场景加载阶段预处理。
+var light:EnvironmentIBL3D = EnvironmentIBL3D.shared(cube, 128, 16);
+env.ibl = light;
+env.iblEnabled = true;
+env.iblDiffuseIntensity = 1;
+env.iblSpecularIntensity = 1;
+env.iblRotationY = 0;
+scene.environment = env;
+```
+
+`shared` 对同一六面源、图集宽度和精度复用结果。也可通过 `new EnvironmentIBL3D(cube, 128, 16)` 创建独立实例，再调用 `bake()`。烘焙为同步 CPU 操作，应放在加载阶段。首次预滤、贴图解码与上传要和稳态帧耗时分别观察。资源可读取 `bakeMs`、`bakeCount`、`atlasBytes`。宽度限制为 32～256，精度参数 `samples` 范围为 4～32，控制六面输入的积分网格密度。
+
+- 输入按 sRGB 转为线性颜色。预处理按六面方向分区，每格用最多 4×4 个分层样本估计辐亮度，再按立体角、入射余弦和 GGX 权重卷积。镜面最清晰一档直接采样原图，低频档在较小球面网格上计算。粗糙度为 1 时复用余弦漫射结果。
+- 一张 RGBA8 图集包含一条漫射带与四条镜面带。首末列同向，着色器在每条带的纹素中心范围内插值。128×320 图集每份约 160 KiB，192×480 约 360 KiB。图集为低动态范围近似，未实现 HDR 输入、实时场景反射或多重散射。
+- 更换独立资源可调用 `update(cube)`。共享对象的刷新会影响所有引用者。释放共享缓存键使用 `EnvironmentIBL3D.releaseShared(cube)`，已持有的引用仍可继续使用。确认无其他引用者后再调用 `dispose()`。GPU 纹理由既有驻留预算和上下文恢复路径管理。
+
+### 局部反射探针
+
+```haxe
+var probe:ReflectionProbe3D = new ReflectionProbe3D(localCube, 128, 16);
+probe.center.setTo(-2.4, 1, 1.4);
+probe.halfExtents.setTo(1.8, 1.7, 1.9);
+probe.edgeBlend = 0.16;
+probe.bake();
+scene.addReflectionProbe(probe);
+```
+
+探针使用调用方提供的静态六面资源。更换资源后调用 `setCube(newCube)` 和 `bake()`，原数据变化时可用 `bake(true)` 刷新共享结果。调整盒体中心或半尺寸后调用 `invalidate()`。手动重绘场景还要执行 `scene.requestRender()`。
+
+材质可显式指定 `material.reflectionProbe`。其余对象按网格世界原点选择包含该点、归一化距离最近的可用探针。实例组和静态批次以整体包围盒中心选择，跨区物件应按空间拆组。每次提交只读取一张环境图集。没有选中探针时使用可用的全局 IBL，否则使用半球光。选中探针后，镜面方向按盒投影校正，盒边缘的片元渐变至半球照明，不与第二张全局图集或相邻探针逐像素混合。因此跨越探针边界时可能出现亮度变化。用 `scene.removeReflectionProbe(probe)` 取消注册，并清理材质上的显式引用。
+
+### 性能与验证范围
+
+| 功能 | 每个受光片元的额外纹理读取上限 | 成本与回退 |
+| --- | --- | --- |
+| 法线贴图 | 1 | 使用槽 6。启用时每顶点多 4 个浮点数，带表面贴图的角色可能按材质拆批 |
+| 环境漫射 | 1 | 使用槽 7 的辐照度带，强度为零时跳过 |
+| 预过滤镜面 | 2 | 同一张图集按粗糙度混合相邻档位，局部探针复用同一槽位 |
+
+低档关闭 IBL 和探针，法线贴图最大边长为 256。中档允许最大边长 1024 的法线贴图和宽度不超过 128 的 IBL 图集。高档与默认档尊重请求。自动档遵循设备推荐。纹理超过上限时回退，调用方可事先创建小档资源。全局 IBL 不会单独禁用多纹理合批。槽位不足、缺 UV、程序编译失败等情况可通过 `scene.stats.normalWarning`、`iblWarning`、`iblMode` 和实际网格数识别。
+
+已在本地 Chrome 固定视角查看法线开关、全局与局部反射、低画质、镜像面板、CPU/GPU 蒙皮及直绘场景。未运行性能套件。移动端精度、真机耗时、设备恢复和跨区域连续运动仍需验证。

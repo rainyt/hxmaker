@@ -6,6 +6,7 @@ import js.html.DOMElement;
 import js.html.Event;
 import js.html.InputElement;
 import js.html.KeyboardEvent;
+import js.html.MouseEvent;
 import js.html.PointerEvent;
 import js.html.WheelEvent;
 
@@ -36,7 +37,8 @@ class CharacterPage {
 		_surface.addEventListener("wheel", onWheel, {passive: false});
 		Browser.window.addEventListener("resize", resize);
 		Browser.window.addEventListener("blur", blur);
-		Browser.window.addEventListener("keydown", suppressPageScroll);
+		Browser.window.addEventListener("keydown", handleKeys, true);
+		Browser.document.addEventListener("click", releasePointerFocus);
 		resize(null);
 		for (action in ["left", "right", "forward", "back", "jump"]) bindPad(action);
 		element("switch-target").onclick = function(_:Event):Void game.toggleTarget();
@@ -62,9 +64,18 @@ class CharacterPage {
 		_game.input.clear();
 	}
 
-	private function suppressPageScroll(event:KeyboardEvent):Void {
+	/** 鼠标点击后把空格交还给角色，键盘导航时仍可用空格操作获得焦点的控件。 */
+	private function releasePointerFocus(event:MouseEvent):Void {
 		var target:DOMElement = cast event.target;
-		if (target != null && (target.tagName == "INPUT" || target.tagName == "BUTTON")) return;
+		if (event.detail > 0 && (target.tagName == "BUTTON" || target.tagName == "INPUT")) target.blur();
+	}
+
+	private function handleKeys(event:KeyboardEvent):Void {
+		var target:DOMElement = cast event.target;
+		if (event.keyCode == 32 && target != null && (target.tagName == "INPUT" || target.tagName == "BUTTON")) {
+			event.stopImmediatePropagation();
+			return;
+		}
 		if (event.keyCode == 32 || (event.keyCode >= 37 && event.keyCode <= 40)) event.preventDefault();
 	}
 
@@ -141,7 +152,8 @@ class CharacterPage {
 		_surface.removeEventListener("wheel", onWheel);
 		Browser.window.removeEventListener("resize", resize);
 		Browser.window.removeEventListener("blur", blur);
-		Browser.window.removeEventListener("keydown", suppressPageScroll);
+		Browser.window.removeEventListener("keydown", handleKeys, true);
+		Browser.document.removeEventListener("click", releasePointerFocus);
 		for (id in ["switch-target", "reset", "advance"]) element(id).onclick = null;
 		element("pose-rate").onchange = null;
 	}

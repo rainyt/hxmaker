@@ -3,6 +3,7 @@ package hx.geometry3d;
 import hx.geom.Bounds3D;
 
 /** 可共享的几何细节层次。按投影尺寸从大到小添加阈值，当前档位由各网格独立持有。 */
+@:allow(hx.scene3d.SceneWriter3D)
 class GeometryLod3D {
 	private var _levels:Array<Geometry3D>;
 	private var _limits:Array<Float> = [];

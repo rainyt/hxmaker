@@ -1,0 +1,12 @@
+<project>
+    <meta title="hxmaker 场景与预制体" package="hxmaker.examples.scene" version="1.0.0"/>
+    <app main="Main" file="scene3d" path="Export"/>
+    <haxedef name="hxmaker_3d"/>
+    <haxelib name="hxmaker-openfl"/>
+    <haxelib name="spine-haxe"/>
+    <haxelib name="actuate"/>
+    <source path="../../../src"/>
+    <source path="Source"/>
+    <template path="Web/index.html" rename="index.html" if="html5"/>
+    <window width="960" height="540" background="#162b3d" hardware="true" depth-buffer="true" stencil-buffer="true" allow-high-dpi="false"/>
+</project>

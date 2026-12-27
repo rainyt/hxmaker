@@ -7,6 +7,7 @@ import hx.geometry3d.GeometryLod3D;
 import hx.material3d.Material3D;
 
 /** 共享静态几何的网格。color 是当前材质颜色的快捷属性。 */
+@:allow(hx.display3d.MeshChunk3D)
 class Mesh3D extends Node3D {
 	public var geometry(default, null):Geometry3D;
 	/** 可选的静态几何细节层次。实例组整体选档。 */

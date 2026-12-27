@@ -14,6 +14,7 @@ import hx.render3d.SkinBatch3D;
 import hx.render3d.SkinBatch3D.SkinBatchLayout3D;
 
 /** 一个模型实例独立驱动姿态、挂点和蒙皮，几何与纹理由资产共享。 */
+@:allow(hx.scene3d)
 class Model3D extends Node3D {
 	public var animation(default, null):AnimationPlayer3D;
 	public var meshes(default, null):Array<Mesh3D> = [];

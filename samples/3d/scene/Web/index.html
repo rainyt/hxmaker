@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>hxmaker · 场景与预制体</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;background:#101927;color:#e4eff7;font:15px system-ui,sans-serif;--line:#35495e;--accent:#75e4c5}
+*{box-sizing:border-box}
+body,h1,h2,p,dl,dd{margin:0}
+main{max-width:1350px;margin:auto;padding:clamp(16px,3vw,36px)}
+header,.tools,.row,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:20px}
+h1{font-size:clamp(23px,3vw,32px)}
+h2{font-size:16px;margin-bottom:14px}
+button,.file{font:inherit;font-size:14px;font-weight:550;border-radius:7px;padding:10px 15px;color:inherit;cursor:pointer;background:#243a50;border:1px solid #425b74}
+button:hover:enabled,.file:hover{background:#33526d}
+button:focus-visible,.file:focus-within{outline:2px solid var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true],#reload{background:var(--accent);border-color:var(--accent);color:#10342e}
+button[aria-pressed=true]:hover:enabled,#reload:hover{background:#a2f2d7}
+.file{position:relative}
+.file input{position:absolute;width:1px;height:1px;opacity:0}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:18px;align-items:start}
+.view,aside{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#192738}
+.tools,footer{padding:14px 16px}
+.tools{border-bottom:1px solid var(--line)}
+#reset{margin-left:auto}
+#surface{width:100%;aspect-ratio:16/9;background:#162b3d;position:relative;overflow:hidden;cursor:crosshair;touch-action:manipulation}
+#stage{width:960px;height:540px;position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+#stage canvas{display:block}
+footer{border-top:1px solid var(--line);font-size:14px;color:#bad0dc;overflow-wrap:anywhere}
+section+section{border-top:1px solid var(--line)}
+aside section{padding:19px}
+aside button{display:block;width:100%;margin-top:11px}
+p,dt{font-size:14px;line-height:1.65;color:#b2c8d9}
+dl>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0}
+dd{font-weight:600;font-variant-numeric:tabular-nums}
+@media(max-width:930px){.layout{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr}aside section+section{border:0;border-left:1px solid var(--line)}}
+@media(max-width:560px){aside{display:block}aside section+section{border-left:none;border-top:1px solid var(--line)}.tools{gap:6px;padding:10px}.tools button{font-size:13px;padding:9px 10px}}
+</style>
+::foreach linkedLibraries::<script src="::__current__::"></script>
+::end::<script src="./::APP_FILE::.js"></script>
+</head>
+<body>
+<main>
+<header>
+<h1>场景与预制体</h1>
+<div class="row"><label class="file">导入 JSON<input type="file" accept=".json,application/json" id="file"></label><button id="save">导出场景</button></div>
+</header>
+<div class="layout">
+<div class="view">
+<div class="tools"><button id="raise">抬高</button><button id="lower">降低</button><button id="place">放置预制体</button><button id="reset">还原示例</button></div>
+<div id="surface"><div id="stage"></div></div>
+<footer id="status" role="status">正在创建场景…</footer>
+</div>
+<aside>
+<section>
+<h2>场景数据</h2>
+<dl>
+<div><dt>地形区块</dt><dd id="chunks">—</dd></div>
+<div><dt>本次重建</dt><dd id="rebuilt">—</dd></div>
+<div><dt>已放置的实例</dt><dd id="copies">—</dd></div>
+<div><dt>载入时的几何资源</dt><dd id="geometry">—</dd></div>
+</dl>
+</section>
+<section>
+<h2>序列化</h2>
+<p>将当前场景写入 JSON 并重新载入，可观察地形、实例和相机是否恢复。</p>
+<button id="reload">往返加载</button>
+</section>
+<section>
+<h2>预制体</h2>
+<p>默认放置松树。导入预制体 JSON 可替换放置工具的素材。</p>
+<button id="template">导出预制体</button>
+</section>
+</aside>
+</div>
+</main>
+<script>lime.embed("::APP_FILE::", "stage", 960, 540, {parameters:{}});</script>
+</body>
+</html>

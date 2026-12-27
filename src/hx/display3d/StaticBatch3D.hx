@@ -6,6 +6,8 @@ import hx.geometry3d.Geometry3D;
 import hx.material3d.Material3D;
 
 /** 将静止网格的世界变换烘焙为三角形。仅保留原部件编号，不持有源节点。 */
+@:allow(hx.scene3d.SceneWriter3D)
+@:allow(hx.scene3d.SceneReader3D)
 class StaticBatch3D extends Mesh3D {
 	private var _ends:Array<Int>;
 	private var _ids:Array<Int>;

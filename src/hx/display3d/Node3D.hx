@@ -4,6 +4,7 @@ import hx.geom.Matrix3D;
 import hx.render3d.SpatialIndex3D;
 
 /** 右手坐标系的三维节点。旋转单位为度，依次绕 X、Y、Z 轴旋转。 */
+@:allow(hx.scene3d)
 class Node3D {
 	public var parent(default, null):Node3D;
 	public var name:String = "";

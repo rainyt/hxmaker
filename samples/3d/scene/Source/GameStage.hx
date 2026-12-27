@@ -1,0 +1,283 @@
+package;
+
+import hx.core.Hxmaker;
+import hx.display.Stage;
+import hx.display3d.*;
+import hx.events.Event;
+import hx.geom.Bounds3D;
+import hx.geom.Matrix3D;
+import hx.geom.Vector3D;
+import hx.render3d.PickResult3D;
+import hx.scene3d.Prefab3D;
+import hx.scene3d.SceneAsset3D;
+import hx.scene3d.SceneInstance3D;
+import js.Browser;
+import js.html.Blob;
+import js.html.DOMElement;
+import js.html.FileReader;
+import js.html.InputElement;
+import js.html.MouseEvent;
+import js.html.URL;
+
+/** 直接通过场景资产完成编辑、序列化和重新挂接。 */
+class GameStage extends Stage {
+	private var _live:SceneInstance3D;
+	private var _camera:Camera3D;
+	private var _terrain:Terrain3D;
+	private var _grove:Node3D;
+	private var _prefab:Prefab3D;
+	private var _brush:Prefab3D;
+	private var _placements:Array<SceneInstance3D> = [];
+	private var _templateIndex:Int = -1;
+	private var _surface:DOMElement;
+	private var _file:InputElement;
+	private var _reader:FileReader;
+	private var _tool:String = "raise";
+	private var _tools:Array<String> = ["raise", "lower", "place"];
+
+	override public function onStageInit():Void {
+		super.onStageInit();
+		_surface = element("surface");
+		_file = cast element("file");
+		_surface.addEventListener("click", edit);
+		Browser.window.addEventListener("resize", resizeSurface);
+		addEventListener(Event.REMOVED_FROM_STAGE, release);
+		for (id in _tools) bindTool(id);
+		element("reset").onclick = function(_:MouseEvent):Void reset();
+		element("reload").onclick = function(_:MouseEvent):Void {
+			try {
+				var json:String = _live.capture().toJson();
+				open(SceneAsset3D.parse(json), true);
+				status("场景已通过 JSON 重新加载。");
+			} catch (error:Dynamic) status(Std.string(error));
+		};
+		element("save").onclick = function(_:MouseEvent):Void {
+			try download("scene.json", _live.capture().toJson()) catch (error:Dynamic) status(Std.string(error));
+		};
+		element("template").onclick = function(_:MouseEvent):Void {
+			try download("prefab.json", _prefab.toJson()) catch (error:Dynamic) status(Std.string(error));
+		};
+		_file.onchange = function(_:js.html.Event):Void loadFile();
+		resizeSurface(null);
+		reset();
+	}
+
+	private inline function element(id:String):DOMElement return Browser.document.getElementById(id);
+	private function status(text:String):Void element("status").textContent = text;
+
+	private function resizeSurface(event:js.html.Event):Void {
+		element("stage").style.transform = "scale(" + (_surface.getBoundingClientRect().width / 960) + ")";
+		if (_live != null) _live.scene.requestRender();
+	}
+
+	private function bindTool(id:String):Void {
+		element(id).onclick = function(_:MouseEvent):Void choose(id);
+	}
+
+	private function choose(id:String):Void {
+		_tool = id;
+		for (key in _tools) element(key).setAttribute("aria-pressed", key == id ? "true" : "false");
+	}
+
+	private function reset():Void {
+		if (_reader != null) _reader.abort();
+		_prefab = Highland.pine();
+		open(Highland.scene(_prefab));
+		_templateIndex = 0;
+		choose("raise");
+		status("点击高地编辑高度，或选择预制体后点击放置。");
+	}
+
+	private function open(asset:SceneAsset3D, reloading:Bool = false):Void {
+		if (asset.isPrefab) {
+			var probe:SceneInstance3D = asset.instantiate();
+			probe.dispose();
+			_prefab = new Prefab3D(asset);
+			_brush = _prefab;
+			_templateIndex = -1;
+			choose("place");
+			status(_terrain == null ? "预制体已载入，点击模型表面放置。" : "预制体已载入，点击地形放置。");
+			return;
+		}
+		var next:SceneInstance3D = asset.instantiate();
+		var camera:Camera3D = next.camera;
+		var brush:Prefab3D = _prefab;
+		var terrain:Terrain3D = findTerrain(next.root);
+		var grove:Node3D = next.getNode("grove");
+		if (grove == null || grove.parent != terrain) grove = next.getNode("placements");
+		try {
+			if (camera == null) camera = frame(next.root);
+			// 重新从已加载的实例提取模板，使后续放置继续共享本轮解码的几何和纹理。
+			if (reloading && grove != null && _templateIndex >= 0 && _templateIndex < grove.numChildren)
+				brush = Prefab3D.capture(grove.getChildAt(_templateIndex).getChildAt(0));
+			Hxmaker.setScene3D(next.scene, camera);
+		} catch (error:Dynamic) {
+			next.dispose();
+			throw error;
+		}
+		disposeScene();
+		_live = next;
+		_camera = camera;
+		_terrain = terrain;
+		_grove = grove;
+		_brush = brush;
+		if (!reloading) _templateIndex = -1;
+		for (key in ["raise", "lower"]) cast(element(key), js.html.ButtonElement).disabled = _terrain == null;
+		if (_terrain == null) choose("place");
+		element("geometry").textContent = Std.string(asset.geometryCount);
+		element("chunks").textContent = _terrain == null ? "—" : Std.string(_terrain.chunkRows * _terrain.chunkColumns);
+		stats(0);
+	}
+
+	private function findTerrain(node:Node3D):Terrain3D {
+		if (node is Terrain3D) return cast node;
+		for (i in 0...node.numChildren) {
+			var terrain:Terrain3D = findTerrain(node.getChildAt(i));
+			if (terrain != null) return terrain;
+		}
+		return null;
+	}
+
+	/** 没有指定相机时，根据导入模型的世界包围盒取景。 */
+	private function frame(root:Node3D):Camera3D {
+		var low:Vector3D = new Vector3D(Math.POSITIVE_INFINITY, Math.POSITIVE_INFINITY, Math.POSITIVE_INFINITY);
+		var high:Vector3D = new Vector3D(Math.NEGATIVE_INFINITY, Math.NEGATIVE_INFINITY, Math.NEGATIVE_INFINITY);
+		function visit(node:Node3D):Void {
+			if (!node.visible) return;
+			if (node is Mesh3D) {
+				var bounds:Bounds3D = cast(node, Mesh3D).getWorldBounds();
+				low.x = Math.min(low.x, bounds.x - bounds.halfX);
+				low.y = Math.min(low.y, bounds.y - bounds.halfY);
+				low.z = Math.min(low.z, bounds.z - bounds.halfZ);
+				high.x = Math.max(high.x, bounds.x + bounds.halfX);
+				high.y = Math.max(high.y, bounds.y + bounds.halfY);
+				high.z = Math.max(high.z, bounds.z + bounds.halfZ);
+			}
+			for (i in 0...node.numChildren) visit(node.getChildAt(i));
+		}
+		visit(root);
+		if (!Math.isFinite(low.x)) throw "文件中没有可取景的可见网格";
+		var center:Vector3D = low.add(high);
+		center.scaleBy(0.5);
+		var size:Float = Math.max(0.1, high.subtract(low).length);
+		var camera:Camera3D = new Camera3D();
+		camera.setPosition(center.x + size, center.y + size, center.z + size);
+		camera.lookAt(center);
+		camera.orthographicHeight = size * 1.08;
+		camera.near = size * 0.01;
+		camera.far = size * 4;
+		return camera;
+	}
+
+	private function edit(event:MouseEvent):Void {
+		var rect:js.html.DOMRect = _surface.getBoundingClientRect();
+		var x:Float = (event.clientX - rect.left) * stageWidth / rect.width;
+		var y:Float = (event.clientY - rect.top) * stageHeight / rect.height;
+		var hit:PickResult3D = _live.scene.pick(_camera, x, y, stageWidth, stageHeight);
+		if (hit == null || (_terrain != null && (hit.mesh.parent != _terrain || !(hit.mesh is MeshChunk3D)))) {
+			status(_terrain == null ? "请点击模型表面。" : "请点击地形表面。");
+			return;
+		}
+		var inverse:Matrix3D = new Matrix3D();
+		var parent:Node3D = _terrain == null ? _live.root : _terrain;
+		if (_tool == "place" && _grove != null) _grove.copyWorldTo(inverse);
+		else parent.copyWorldTo(inverse);
+		if (!inverse.invert()) return;
+		var point:Vector3D = inverse.transformVector(hit.point);
+		if (_tool == "place") {
+			if (_grove == null) {
+				_grove = new Node3D();
+				parent.addChild(_grove);
+				_live.bindNode("placements", _grove);
+			}
+			// 用独立锚点定位，保留预制体根节点的局部变换。
+			var anchor:Node3D = new Node3D();
+			var placed:SceneInstance3D = _brush.instantiate(anchor);
+			_placements.push(placed);
+			anchor.setPosition(point.x, point.y, point.z);
+			_templateIndex = _grove.numChildren;
+			_grove.addChild(anchor);
+			stats(0);
+			status("已放置预制体，节点与材质由本次实例独立持有。");
+		} else {
+			sculpt(point);
+		}
+		_live.scene.requestRender();
+	}
+
+	private function sculpt(point:Vector3D):Void {
+		var cx:Int = Math.round(point.x / _terrain.cellSize), cz:Int = Math.round(point.z / _terrain.cellSize);
+		var delta:Float = _tool == "raise" ? 0.54 : -0.54;
+		for (z in (cz - 4)...(cz + 5)) {
+			if (z <= 0 || z >= _terrain.rows) continue;
+			for (x in (cx - 4)...(cx + 5)) {
+				if (x <= 0 || x >= _terrain.columns) continue;
+				var weight:Float = 1 - ((x - cx) * (x - cx) + (z - cz) * (z - cz)) / 25;
+				if (weight <= 0) continue;
+				var height:Float = _terrain.getHeight(x, z);
+				_terrain.setHeight(x, z, Math.max(0, height + weight * weight * delta));
+			}
+		}
+		var count:Int = _terrain.flush();
+		if (_grove != null) for (i in 0..._grove.numChildren) snapToHeight(_grove.getChildAt(i));
+		var lodge:Node3D = _live.getNode("lodge");
+		if (lodge != null && lodge.parent == _terrain) snapToHeight(lodge);
+		stats(count);
+		status("本次重建 " + count + " 个地形区块。");
+	}
+
+	private function snapToHeight(node:Node3D):Void {
+		var height:Null<Float> = _terrain.heightAt(node.x, node.z);
+		if (height != null) node.y = height;
+	}
+
+	private function stats(count:Int):Void {
+		element("rebuilt").textContent = Std.string(count);
+		element("copies").textContent = _grove == null ? "—" : Std.string(_grove.numChildren);
+	}
+
+	private function loadFile():Void {
+		var file:js.html.File = _file.files.item(0);
+		if (file == null) return;
+		_file.value = "";
+		if (_reader != null) _reader.abort();
+		var reader:FileReader = new FileReader();
+		_reader = reader;
+		reader.onload = function(_:js.html.Event):Void {
+			if (_reader != reader) return;
+			try {
+				var asset:SceneAsset3D = SceneAsset3D.parse(cast reader.result);
+				open(asset);
+				if (!asset.isPrefab) status("已打开 " + file.name);
+			} catch (error:Dynamic) status("导入失败，" + Std.string(error));
+		};
+		reader.onerror = function(_:js.html.Event):Void status("文件读取失败。");
+		reader.readAsText(file);
+	}
+
+	private function download(name:String, text:String):Void {
+		var url:String = URL.createObjectURL(new Blob([text], {type: "application/json"}));
+		var link:js.html.AnchorElement = cast Browser.document.createElement("a");
+		link.download = name;
+		link.href = url;
+		link.click();
+		Browser.window.setTimeout(function():Void URL.revokeObjectURL(url), 1000);
+	}
+
+	private function disposeScene():Void {
+		for (placed in _placements) placed.dispose();
+		_placements.resize(0);
+		if (_live != null) _live.dispose();
+	}
+
+	private function release(event:Event):Void {
+		removeEventListener(Event.REMOVED_FROM_STAGE, release);
+		Browser.window.removeEventListener("resize", resizeSurface);
+		_surface.removeEventListener("click", edit);
+		if (_reader != null) _reader.abort();
+		_file.onchange = null;
+		for (id in _tools) element(id).onclick = null;
+		for (id in ["reset", "reload", "save", "template"]) element(id).onclick = null;
+		disposeScene();
+	}
+}

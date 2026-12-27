@@ -14,6 +14,7 @@ import hx.render3d.SkinBatch3D.SkinBatchLayout3D;
 
 /** 共享源资产。实例只持有自己的节点、材质参数、姿态和关节矩阵。 */
 @:allow(hx.display3d.Model3D)
+@:allow(hx.scene3d.SceneWriter3D)
 class ModelAsset {
 	private var _data:ModelLayout3D;
 	private var _geometry:Array<Array<Geometry3D>>;

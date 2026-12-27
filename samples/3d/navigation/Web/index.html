@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>hxmaker · 三维导航与寻路</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;color:#e6f0f6;background:#101927;--line:#34475b;--green:#61e8c5}
+*{box-sizing:border-box}
+body,h1,h2,p,dl,dd{margin:0}
+main{max-width:1340px;margin:auto;padding:clamp(16px,3vw,36px)}
+header,.bar,.row,nav,.legend,.actions,.setting{display:flex;align-items:center;gap:12px}
+header,.bar,.row,.setting{justify-content:space-between}
+header{margin-bottom:22px;flex-wrap:wrap}
+h1{font-size:clamp(23px,3vw,32px);letter-spacing:.02em}
+h2{font-size:16px}
+p,dt,.legend{font-size:14px;line-height:1.6;color:#b8cad9}
+#hint{margin-top:5px}
+nav,.view,aside{background:#182538;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+nav{gap:3px;padding:4px;border-radius:10px}
+nav a,button{font:inherit;font-size:14px;font-weight:560;color:#e3edf4;cursor:pointer;border-radius:7px;min-height:40px;padding:10px 16px}
+nav a{display:block;text-decoration:none;color:#b8cad9}
+nav a[aria-current]{color:#82f3d8;background:#22454b}
+button{border:1px solid #425a70;background:#243952}
+button:hover:enabled{background:#345372}
+button:disabled{opacity:.42;cursor:default}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
+#surface{position:relative;aspect-ratio:16/9;overflow:hidden;background:#101c2a;cursor:crosshair;touch-action:manipulation}
+#stage{position:absolute;left:0;top:0;width:960px;height:540px;transform-origin:0 0;pointer-events:none}
+#stage canvas{display:block}
+.bar{padding:13px 17px;border-bottom:1px solid var(--line)}
+#state{font-size:15px;font-weight:650;color:var(--green)}
+#state.warning{color:#ffb07e}
+.legend{font-size:13px;flex-wrap:wrap;gap:14px}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:10px;height:10px;background:#ffbd59;border-radius:2px}
+.legend .route{height:4px;width:16px;background:var(--green)}
+.legend .closed{background:#fa7959}
+.actions{padding:16px 17px 9px;flex-wrap:wrap;gap:9px}
+#travel{background:var(--green);color:#0c3633;border-color:var(--green);min-width:100px;font-weight:700}
+#travel:hover:enabled{background:#8bf5db}
+#reset{margin-left:auto}
+#message{padding:0 17px 14px;color:#c3d7e4;min-height:37px}
+aside section{padding:19px}
+aside section+section{border-top:1px solid var(--line)}
+.row{margin-bottom:12px}
+#all{padding:0;min-height:26px;border:0;background:none;color:var(--green)}
+.gate{display:flex;align-items:center;width:100%;margin-top:8px;text-align:left;background:#203348;border-color:#394f64;padding:12px 14px}
+.gate span{margin-left:auto;color:var(--green);font-size:13px}
+.gate[aria-pressed=true]{background:#413235;border-color:#875247}
+.gate[aria-pressed=true] span{color:#ffa78a}
+.gate span:before{content:"";display:inline-block;margin-right:7px;width:7px;height:7px;border-radius:100%;background:currentColor;vertical-align:2px}
+.setting{font-size:14px;min-height:37px;cursor:pointer}
+.setting[hidden]{display:none}
+input{margin:0;width:18px;height:18px;accent-color:var(--green);cursor:pointer}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:13px}
+dt{font-size:13px}
+dd{font-size:21px;font-weight:620;font-variant-numeric:tabular-nums;margin-top:3px}
+@media(max-width:970px){.layout{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr}aside section+section{border-top:0}aside section:first-child{grid-row:span 2;border-right:1px solid var(--line)}aside section:last-child{padding-top:0}}
+@media(max-width:560px){.bar{flex-wrap:wrap;padding:11px 12px;gap:6px}.legend{gap:10px;font-size:12px}aside{display:block}aside section:first-child{border-right:0}aside section+section{border-top:1px solid var(--line)}aside section:last-child{padding-top:15px}.actions{padding:12px 10px;gap:6px}.actions button{padding:9px 10px;font-size:13px}#travel{min-width:65px}#message{font-size:13px;padding:0 12px 12px}}
+</style>
+::foreach linkedLibraries::<script src="::__current__::"></script>
+::end::<script src="./::APP_FILE::.js"></script>
+</head>
+<body>
+<main>
+<header>
+<div><h1>三维导航与寻路</h1><p id="hint">正在加载场地…</p></div>
+<nav aria-label="导航方式"><a href="?mode=grid" id="grid">网格寻路</a><a href="?mode=waypoints" id="waypoints">路点寻路</a></nav>
+</header>
+<div class="layout">
+<section class="view" aria-label="导航场地">
+<div class="bar">
+<span id="state" role="status">准备中</span>
+<div class="legend"><span><i class="route"></i>行进路线</span><span><i></i>终点</span><span><i class="closed"></i>关闭的门</span></div>
+</div>
+<div id="surface"><div id="stage"></div></div>
+<div class="actions"><button id="travel">出发</button><button id="stop">停止</button><button id="repath">手动重算</button><button id="reset">复位</button></div>
+<p id="message" aria-live="polite"></p>
+</section>
+<aside>
+<section>
+<div class="row"><h2>通道闸门</h2><button id="all">全部关闭</button></div>
+<button class="gate" id="gate0" aria-pressed="false">北门<span id="gate-state0">已开启</span></button>
+<button class="gate" id="gate1" aria-pressed="false">中门<span id="gate-state1">已开启</span></button>
+<button class="gate" id="gate2" aria-pressed="false">南门<span id="gate-state2">已开启</span></button>
+</section>
+<section>
+<label class="setting">路径失效时自动重算<input type="checkbox" checked id="auto"></label>
+<label class="setting" id="diagonal-option">允许斜向移动<input type="checkbox" checked id="diagonal"></label>
+</section>
+<section>
+<h2>本次寻路</h2>
+<dl>
+<div><dt>路径成本</dt><dd id="cost">—</dd></div>
+<div><dt>展开节点</dt><dd id="visited">—</dd></div>
+<div><dt>重算次数</dt><dd id="plans">0</dd></div>
+<div><dt>导航图版本</dt><dd id="revision">—</dd></div>
+</dl>
+</section>
+</aside>
+</div>
+</main>
+<script>lime.embed("::APP_FILE::", "stage", 960, 540, {parameters:{}});</script>
+</body>
+</html>

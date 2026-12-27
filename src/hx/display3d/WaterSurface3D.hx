@@ -61,9 +61,11 @@ class WaterSurface3D extends Mesh3D {
 				vec3 up = cross(axis.xyz,camera.xyz);
 				float span = camera.w < 0.0 ? -camera.w : max(0.001,dot(d,camera.xyz)*camera.w);
 				vec2 st = vec2(dot(d,axis.xyz)/axis.w,dot(d,up)) * (0.5/span) + 0.5;
-				st += slope * vec2(0.052,0.082);
+				// 视口内只收敛波纹偏移，保留反射亮度。视口外才淡出反射。
 				vec2 edge = min(st,1.0-st);
-				float valid = smoothstep(0.0,0.04,min(edge.x,edge.y));
+				float margin = min(edge.x,edge.y);
+				st += slope * vec2(0.052,0.082) * clamp(margin * 20.0,0.0,1.0);
+				float valid = smoothstep(-0.02,0.0,margin);
 				vec3 reflected = texture2D(uTexture,st).rgb;
 				water = mix(water,reflected*reflected,valid * motion.z * (0.42+0.58*fresnel));
 				#endif

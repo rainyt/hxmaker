@@ -124,7 +124,7 @@ class LakeGallery {
 		var trunks:InstancedMesh3D = group(cone(0.78, 7), 12);
 		for (i in 0...40) {
 			var angle:Float = i * Math.PI / 20;
-			var size:Float = 0.27 + (i * 13 % 19) * 0.014;
+			var size:Float = 0.27 + ((i * 13) % 19) * 0.014;
 			place(rocks, [0x58657b,0x756d79,0x465670,0x85818b][i % 4],
 				-0.7 + 4.14 * Math.cos(angle), 0.06, -1.2 + 2.79 * Math.sin(angle), size * 1.22, size, size);
 		}
@@ -145,7 +145,7 @@ class LakeGallery {
 			var a:Float = i * 2 * Math.PI / 30;
 			var dist:Float = 24 + (i % 3) * 3.5;
 			place(hills, i % 2 == 0 ? 0x4a788d : 0x7494aa, dist * Math.sin(a), -0.4, -dist * Math.cos(a),
-				6.8, 2.7 + (i * 11 % 7) * 0.72, 5.6);
+				6.8, 2.7 + ((i * 11) % 7) * 0.72, 5.6);
 		}
 	}
 
@@ -213,12 +213,14 @@ class LakeGallery {
 					if (r < 0.29 + 0.085 * Math.cos(5 * a)) shade = r < 0.105 ? 165 : 255;
 				} else if (r < 0.97 && Math.abs(a) > 0.17) shade = Std.int(222 + 29 * Math.cos(a * 9) * r);
 			}
-			if (shade == 0) continue;
+			// 透明区也延续邻近的底色，避免线性过滤和多级纹理在裁剪边缘混入黑色。
+			var alpha:Int = shade == 0 ? 0 : 255;
+			if (shade == 0) shade = kind == 0 ? Std.int(122 + 133 * y) : kind == 1 ? (y < 0.6 ? 116 : 255) : 222;
 			var index:Int = (row * size + col) * 4;
 			bytes.set(index,shade);
 			bytes.set(index+1,shade);
 			bytes.set(index+2,shade);
-			bytes.set(index+3,255);
+			bytes.set(index+3,alpha);
 		}
 		return new Texture3D(size,size,bytes,33071,33071,true,9987);
 	}
@@ -248,7 +250,7 @@ class LakeGallery {
 			var r:Float = Math.sqrt((i+0.5)/360);
 			var x:Float = -0.7 + 3.65 * r * Math.cos(a), z:Float = -1.2 + 2.47 * r * Math.sin(a);
 			if ((x + 1.08)*(x + 1.08) + (z + 0.94)*(z + 0.94) < 0.83 || (x > 0.37 && x < 1.95 && z > 0.3)) continue;
-			var h:Float = 0.25 + (i * 11 % 17) * 0.018;
+			var h:Float = 0.25 + ((i * 11) % 17) * 0.018;
 			_grass.add(x,0.63,z,h*0.96,h,[0x9cd943,0x5fc052,0x58aa40,0xc1d854][i % 4]);
 			if (i % 4 == 0) _flowers.add(x+0.03,0.63,z+0.05,0.44,h+0.19,i % 8 == 0 ? 0xffbc37 : 0xfff6da);
 		}
@@ -258,7 +260,7 @@ class LakeGallery {
 		for (i in 0...28) {
 			var a:Float = i * 2.399963;
 			var r:Float = 0.46 + (i % 7) * 0.25;
-			var d:Float = 0.33 + (i * 13 % 9) * 0.046;
+			var d:Float = 0.33 + ((i * 13) % 9) * 0.046;
 			_pads.add((i % 2 == 0 ? -4.35 : 4.05) + r * Math.cos(a), 0, 2.68 + r * Math.sin(a),
 				0,1,0,d,d,i*137, i % 3 == 0 ? 0x93c659 : 0x52a366);
 		}

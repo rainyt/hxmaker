@@ -180,11 +180,12 @@ class BenchmarkWorld {
 		var lake:Bool = value.effects != null;
 		var galleryScene:Bool = value.kind == "toon" || value.kind == "views";
 		var showcase:Bool = iblScene && value.count == 6;
-		_camera.fieldOfView = lake ? 38 : galleryScene ? 36 : iblScene ? 38 : value.perspective && value.kind != "sky" && !cloudScene ? 46 : 60;
+		// 湖岸镜头在塔尖和倒影下方都保留空隙。
+		_camera.fieldOfView = lake ? 40.5 : galleryScene ? 36 : iblScene ? 38 : value.perspective && value.kind != "sky" && !cloudScene ? 46 : 60;
 		_camera.orthographicHeight = galleryScene || iblScene ? 0 : value.perspective ? 0 : height;
 		_camera.far = 2000;
 		var tilt:Float = actors ? 0.85 : 1.3;
-		var aim:Float = lake ? 1.02 : galleryScene ? 1.53 : iblScene ? (showcase ? 0.85 : 1.75) : actors ? 1.45 : cloudScene ? 2.5 : 0;
+		var aim:Float = lake ? 0.76 : galleryScene ? 1.53 : iblScene ? (showcase ? 0.85 : 1.75) : actors ? 1.45 : cloudScene ? 2.5 : 0;
 		if (lake) _camera.setPosition(0, 4.05, 13.6);
 		else if (galleryScene) _camera.setPosition(0, 2.9, 7.35);
 		else if (iblScene) _camera.setPosition(0, showcase ? 6.28 : 2.15, showcase ? 6.38 : 7.3);

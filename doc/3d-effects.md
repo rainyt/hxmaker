@@ -61,4 +61,8 @@ scene.onUpdate = function(dt:Float):Void {
 - 反射默认关闭。启用后按水面高度镜像相机位置与视线，支持透视和正交。反射子树应与水面分开，不自动裁掉水下几何。降低刷新频率会在镜头运动时保留较早的倒影。关闭或移除水面前调用 `water.disableReflection()` 释放独立目标。
 - `scene.stats.billboardInstances`、`windInstances`、`decalInstances` 只计主画面实际提交的实例。风动数包含在面片数内。反射的提交和目标字节计入 `viewDrawCalls`、`viewBytes`。设备降级查看 `extensionWarning`、`customWarning` 和 `viewWarning`。
 
-本阶段已生成 HTML5 预览。画面、性能采样和设备兼容性待验收。
+## 2026-12-27 桌面画面检查
+
+在 Apple M1 Pro 的 Chrome WebGL 2 环境下检查了 960 × 540 预览。修正岩石、远山、草丛和浮叶生成公式中的取余顺序，避免尺寸随实例序号增长。透明区域延续纹理底色以消除黑边。水面在反射纹理边界内只减小波纹偏移，避免边缘出现亮度突变。
+
+默认机位能同时看到塔尖和倒影。侧上方与低机位检查了栈桥、浮叶和倒影。关闭风、波浪和涟漪后，同机位两次截图一致。打开风场后，390 个面片及其倒影随风变化。点击水面可触发扩散环。此次未运行性能套件，移动端和小游戏仍待验收。

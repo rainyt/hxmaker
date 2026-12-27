@@ -42,6 +42,7 @@ class Bounds3D {
 	@:allow(hx.animation3d.SkinBinding3D)
 	@:allow(hx.display3d.InstanceData3D)
 	@:allow(hx.render3d.Raycaster3D)
+	@:allow(hx.collision3d.BoxCollider3D)
 	private function transformFrom(local:Bounds3D, world:Matrix3D):Void {
 		var m:Array<Float> = world.rawData;
 		x = local.x * m[0] + local.y * m[4] + local.z * m[8] + m[12];

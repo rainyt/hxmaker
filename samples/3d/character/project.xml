@@ -1,0 +1,12 @@
+<project>
+    <meta title="hxmaker 三维角色控制" package="hxmaker.examples.character" version="1.0.0"/>
+    <app main="Main" file="character3d" path="Export"/>
+    <haxedef name="hxmaker_3d"/>
+    <haxelib name="hxmaker-openfl"/>
+    <haxelib name="spine-haxe"/>
+    <haxelib name="actuate"/>
+    <source path="../../../src"/>
+    <source path="Source"/>
+    <template path="Web/index.html" rename="index.html" if="html5"/>
+    <window width="960" height="540" background="#14213a" hardware="true" depth-buffer="true" stencil-buffer="true" allow-high-dpi="false"/>
+</project>

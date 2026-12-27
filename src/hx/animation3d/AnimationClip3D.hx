@@ -1,5 +1,8 @@
 package hx.animation3d;
 
+import haxe.ds.ReadOnlyArray;
+import haxe.ds.ArraySort;
+
 /** 只读关键帧数据，播放状态由每个模型实例独立持有。 */
 class AnimationClip3D {
 	/** 动画片段名称。 */
@@ -17,12 +20,15 @@ class AnimationClip3D {
 	/** 关键帧轨道数据，供实例共享；构建完成后应视为只读。 */
 	public var tracks(default, null):Array<AnimationTrack3D>;
 
+	/** 按时间递增；同一时间的标记按构建时传入的顺序排列。 */
+	public var markers(default, null):ReadOnlyArray<AnimationMarker3D>;
+
 	private function get_duration():Float {
 		return end - start;
 	}
 
 	/** 由轨道集合计算片段时间范围；空轨道集合的起止时间均为零。 */
-	public function new(name:String, tracks:Array<AnimationTrack3D>) {
+	public function new(name:String, tracks:Array<AnimationTrack3D>, ?markers:Array<AnimationMarker3D>) {
 		this.name = name;
 		this.tracks = tracks;
 		start = Math.POSITIVE_INFINITY;
@@ -33,6 +39,20 @@ class AnimationClip3D {
 		}
 		if (tracks.length == 0)
 			start = end = 0;
+		this.markers = sortMarkers(markers, duration);
+	}
+
+	@:allow(hx.animation3d.AnimationPlayer3D)
+	private static function sortMarkers(markers:Array<AnimationMarker3D>, duration:Float):ReadOnlyArray<AnimationMarker3D> {
+		if (markers == null || markers.length == 0) return [];
+		var sorted:Array<AnimationMarker3D> = markers.copy();
+		for (marker in sorted)
+			if (marker == null || !(marker.time <= duration))
+				throw "动画时间点超出片段时长";
+		ArraySort.sort(sorted, function(a:AnimationMarker3D, b:AnimationMarker3D):Int {
+			return a.time < b.time ? -1 : a.time > b.time ? 1 : 0;
+		});
+		return sorted;
 	}
 
 	/** 输出复用目标数组，旋转插值归一化并选择四元数最短路径。 */

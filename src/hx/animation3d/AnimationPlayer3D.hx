@@ -1,5 +1,6 @@
 package hx.animation3d;
 
+import haxe.ds.ReadOnlyArray;
 import hx.display.EventDispatcher;
 import hx.events.AnimationEvent3D;
 
@@ -47,6 +48,8 @@ class AnimationPlayer3D extends EventDispatcher {
 	private var _playbackSpeed:Float = 1;
 	private var _clips:Array<AnimationClip3D>;
 	private var _clip:AnimationClip3D;
+	private var _markers:ReadOnlyArray<AnimationMarker3D> = [];
+	private var _markerOverrides:Map<String, ReadOnlyArray<AnimationMarker3D>>;
 	private var _loop:Bool = true;
 	private var _finished:Bool = false;
 	private var _completionSent:Bool = false;
@@ -104,6 +107,27 @@ class AnimationPlayer3D extends EventDispatcher {
 		this._blending = blending;
 	}
 
+	/** 给导入片段配置实例级时间点。传 null 恢复片段默认值，修改时不补发已越过的时间点。 */
+	public function setMarkers(name:String, markers:Array<AnimationMarker3D>):Void {
+		var clip:AnimationClip3D = findClip(name);
+		var sorted:ReadOnlyArray<AnimationMarker3D> = markers == null ? null : AnimationClip3D.sortMarkers(markers, clip.duration);
+		execute(() -> {
+			if (sorted == null) {
+				if (_markerOverrides != null) _markerOverrides.remove(name);
+			} else {
+				if (_markerOverrides == null) _markerOverrides = [];
+				_markerOverrides.set(name, sorted);
+			}
+			if (_clip == clip) _markers = sorted == null ? clip.markers : sorted;
+		});
+	}
+
+	private function chooseClip(clip:AnimationClip3D):Void {
+		_clip = clip;
+		var stored:ReadOnlyArray<AnimationMarker3D> = _markerOverrides == null ? null : _markerOverrides.get(clip.name);
+		_markers = stored == null ? clip.markers : stored;
+	}
+
 	/** 从片段起点重新播放；默认循环，片段不存在时先报错再保持原状态。 */
 	public function play(name:String, loop:Bool = true):Void {
 		var found:AnimationClip3D = findClip(name);
@@ -132,7 +156,7 @@ class AnimationPlayer3D extends EventDispatcher {
 				_sourceClip = _clip;
 			_sourceTime = _sourceClip == null ? 0 : time;
 			_sourceLoop = this._loop;
-			_clip = found;
+			chooseClip(found);
 			this._loop = loop;
 			time = 0;
 			_finished = false;
@@ -143,6 +167,7 @@ class AnimationPlayer3D extends EventDispatcher {
 			transitioning = true;
 			applyCurrent();
 			emit(AnimationEvent3D.START);
+			emitInitialMarkers();
 		});
 	}
 
@@ -213,7 +238,7 @@ class AnimationPlayer3D extends EventDispatcher {
 
 	private function start(found:AnimationClip3D, loop:Bool):Void {
 		cancelFade();
-		_clip = found;
+		chooseClip(found);
 		this._loop = loop;
 		time = 0;
 		_finished = false;
@@ -221,6 +246,7 @@ class AnimationPlayer3D extends EventDispatcher {
 		playing = true;
 		_apply(_clip, _clip.start);
 		emit(AnimationEvent3D.START);
+		emitInitialMarkers();
 	}
 
 	private function advance(dt:Float):Void {
@@ -232,6 +258,10 @@ class AnimationPlayer3D extends EventDispatcher {
 		if (_loop && duration > 0 && !Math.isFinite((time + step) / duration))
 			throw "动画循环次数超出有限范围";
 		var completed:Bool = false, loops:Float = 0.;
+		var previous:Float = time;
+		var markers:Bool = !_finished && _markers.length > 0 && hasEventListener(AnimationEvent3D.MARKER);
+		if (markers && _loop && duration > 0 && (time + step) / duration >= 9007199254740992.)
+			throw "动画时间点循环次数超出精确表示范围";
 		if (!_finished) {
 			if (duration <= 0) {
 				time = 0;
@@ -240,7 +270,7 @@ class AnimationPlayer3D extends EventDispatcher {
 			} else if (_loop) {
 				var total:Float = time + step;
 				loops = Math.ffloor(total / duration);
-				time = total % duration;
+				time = loops > 0 && total == loops * duration ? 0 : total % duration;
 			} else {
 				time = Math.min(duration, time + step);
 				if (time >= duration) {
@@ -258,6 +288,7 @@ class AnimationPlayer3D extends EventDispatcher {
 			_fadeTime = Math.min(_fadeDuration, _fadeTime + step);
 			faded = _fadeTime >= _fadeDuration;
 		}
+		if (markers) emitCrossedMarkers(previous, loops);
 		if (_poseInterval > 0) {
 			_poseElapsed += dt;
 			if (!transitioning && !completed && loops == 0 && _poseElapsed + 1e-9 < _poseInterval) {
@@ -280,6 +311,40 @@ class AnimationPlayer3D extends EventDispatcher {
 		}
 		if (faded)
 			emit(AnimationEvent3D.FADE_COMPLETE);
+	}
+
+	private function emitInitialMarkers():Void {
+		if (_markers.length > 0 && hasEventListener(AnimationEvent3D.MARKER))
+			emitMarkerRange(-1, 0);
+	}
+
+	private function emitCrossedMarkers(previous:Float, loops:Float):Void {
+		if (loops == 0) {
+			if (time > previous) emitMarkerRange(previous, time);
+			return;
+		}
+		var end:Float = duration;
+		emitMarkerRange(previous, end);
+		while (loops > 1) {
+			emitMarkerRange(-1, end);
+			loops--;
+		}
+		emitMarkerRange(-1, time);
+	}
+
+	/** 左开右闭。循环在同一边界先派发上一轮末尾，再派发下一轮起点。 */
+	private function emitMarkerRange(previous:Float, end:Float):Void {
+		var low:Int = 0, high:Int = _markers.length;
+		while (low < high) {
+			var middle:Int = (low + high) >>> 1;
+			if (_markers[middle].time <= previous) low = middle + 1;
+			else high = middle;
+		}
+		while (low < _markers.length) {
+			var marker:AnimationMarker3D = _markers[low++];
+			if (marker.time > end) break;
+			_events.push(new AnimationEvent3D(AnimationEvent3D.MARKER, _clip.name, marker.time, 0, marker));
+		}
 	}
 
 	private function syncPose():Void {
@@ -387,6 +452,8 @@ class AnimationPlayer3D extends EventDispatcher {
 		cancelFade();
 		_clips = [];
 		_clip = null;
+		_markerOverrides = null;
+		_markers = [];
 		_apply = null;
 		_blending = null;
 		_events = [];

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>hxmaker · 三维角色控制</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;color:#e3ecf3;background:#101927}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1330px;margin:auto;padding:clamp(16px,3vw,36px)}
+header{margin-bottom:22px}
+h1{margin:0 0 6px;font-size:clamp(23px,3vw,34px)}
+h2{font-size:16px;margin:0 0 13px}
+p{margin:0;color:#b9c8d7;line-height:1.55;font-size:14px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(256px,300px);gap:20px;align-items:start}
+.view,aside{overflow:hidden;border:1px solid #354760;border-radius:14px;background:#182538}
+#surface{width:100%;aspect-ratio:16/9;position:relative;overflow:hidden;background:#14213a;touch-action:none}
+#stage{width:960px;height:540px;position:absolute;top:0;left:0;transform-origin:top left}
+#stage canvas{display:block;touch-action:none}
+.legend,.commands,.pad{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.legend{padding:12px 15px;background:#1b2b40;font-size:13px}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:2px;background:var(--color)}
+.controls{padding:14px 15px;display:flex;gap:15px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+button{font:inherit;font-size:14px;padding:9px 12px;min-height:38px;border-radius:8px;border:1px solid #4c637d;background:#233750;color:#e3ecf3;cursor:pointer}
+button:hover,button:active{background:#34506b}
+button:focus-visible,input:focus-visible{outline:2px solid #78e1cb;outline-offset:3px}
+.pad button{min-width:40px;touch-action:none;user-select:none}
+aside section{padding:16px}
+aside section+section{border-top:1px solid #354760}
+dl{margin:0;font-size:13px;font-variant-numeric:tabular-nums}
+dl div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #2a3b53}
+dt{color:#b9c8d7}dd{margin:0;text-align:right}
+label{display:flex;align-items:center;gap:7px;font-size:13px;margin-top:12px;color:#d6e4ec}
+#events{margin:12px 0 0;min-height:8em;font-size:13px;line-height:1.4;color:#9ee6d7;white-space:pre-wrap}
+@media(max-width:850px){.layout{grid-template-columns:1fr}}
+</style>
+::foreach linkedLibraries::<script src="::__current__::"></script>
+::end::<script src="./::APP_FILE::.js"></script>
+</head>
+<body>
+<main>
+<header>
+<h1>三维角色控制</h1>
+<p>WASD 或方向键移动，空格跳跃。拖动画面转动相机，滚轮缩放，点按场景查看碰撞射线结果。</p>
+</header>
+<div class="layout">
+<section class="view" aria-label="三维场地">
+<div id="surface"><div id="stage"></div></div>
+<div class="legend"><span style="--color:#55cdb0">角色与缓坡</span><span style="--color:#bd875c">直墙、台阶与陡坡</span><span style="--color:#ccb3ff">移动信标</span></div>
+<div class="controls">
+<div class="pad" aria-label="触屏移动">
+<button id="pad-left" aria-label="向左">←</button><button id="pad-forward" aria-label="向前">↑</button><button id="pad-back" aria-label="向后">↓</button><button id="pad-right" aria-label="向右">→</button><button id="pad-jump">跳跃</button>
+</div>
+<div class="commands"><button id="switch-target">切换跟随目标</button><button id="reset">复位</button></div>
+</div>
+</section>
+<aside>
+<section>
+<h2>角色与碰撞</h2>
+<dl>
+<div><dt>相机目标</dt><dd id="target">—</dd></div>
+<div><dt>世界坐标</dt><dd id="position">—</dd></div>
+<div><dt>地面探测</dt><dd id="ground">—</dd></div>
+<div><dt>运动结果</dt><dd id="contact">—</dd></div>
+<div><dt>射线命中</dt><dd id="ray">—</dd></div>
+</dl>
+</section>
+<section>
+<h2>动画状态与时间点</h2>
+<dl><div><dt>状态与时间</dt><dd id="animation">—</dd></div><div><dt>收到的时间点</dt><dd id="markers">0</dd></div></dl>
+<label><input type="checkbox" id="pose-rate">姿态按 2 Hz 采样</label>
+<button style="margin-top:12px" id="advance">单次推进 2.35 秒</button>
+<pre id="events">移动角色或点击推进以查看事件。</pre>
+</section>
+</aside>
+</div>
+</main>
+<script>lime.embed("::APP_FILE::", "stage", 960, 540, {parameters:{}});</script>
+</body>
+</html>

@@ -22,6 +22,7 @@ import hx.geom.Rectangle;
 import hx.geometry3d.Geometry3D;
 import hx.render3d.BatchMode3D;
 import hx.render3d.RenderStats3D;
+import hx.render3d.PostProcess3D;
 import hx.render3d.QualityTier3D;
 import hx.render3d.SceneQuality3D;
 import hx.events.TouchEvent;
@@ -88,6 +89,14 @@ class GameStage extends Stage {
 		_camera.z = 6.5;
 		_camera.fieldOfView = 45;
 		_scene.addChild(_camera);
+		var views:SampleViews = new SampleViews();
+		views.readQuery();
+		var post:PostProcess3D = new PostProcess3D();
+		post.clearColor = 0x0b1424;
+		_scene.postProcess = views.process(post);
+		if (views.mode == "inset" || views.mode == "both") {
+			_scene.addView(views.inset(0, new Rectangle(0.025, 0.158, 0.18, 0.151875)));
+		}
 
 		var geometry:Geometry3D = Geometry3D.box();
 		_front = new Mesh3D(geometry, 0x44e6d4);
@@ -157,6 +166,7 @@ class GameStage extends Stage {
 		button("旋转角色", 780, toggleProjection);
 		_robots = new RobotGallery(function(message:String):Void {
 			if (_mode == 2) _status.data = message;
+			for (view in _scene.views) view.requestRender();
 			_scene.requestRender();
 		});
 		if (SafeWeb.query("normal") == "on") _robots.setNormalMap(SampleIBL.normalTexture(), 0.20);
@@ -355,6 +365,7 @@ class GameStage extends Stage {
 		if (_gallery != null) _gallery.visible = _mode == 1;
 		_robots.visible = _mode == 2;
 		_lighting.show(_mode == 2);
+		for (view in _scene.views) view.requestRender();
 		_hint.visible = _mode != 2;
 		_indicator.visible = _mode == 2;
 		_batchPanel.visible = _mode == 2;
@@ -440,6 +451,12 @@ class GameStage extends Stage {
 
 	private function report():Void {
 		var stats:RenderStats3D = _scene.stats;
+		if (_scene.postProcess != null || _scene.views.length > 0) {
+			var size:String = stats.postWidth == 0 ? "直绘" : stats.postWidth + "×" + stats.postHeight;
+			_status.data = stats.lastError ?? stats.viewWarning ?? stats.effectWarning ??
+				'主画面 ${size}    副视图 ${stats.viewCount} 路    副视图提交 ${stats.viewDrawCalls}    合成 ${stats.postDrawCalls}    额外目标 ${Math.round(stats.viewBytes / 1024)} KiB    总提交 ${stats.drawCalls}';
+			return;
+		}
 		if (_mode == 2) {
 			_status.data = stats.lastError != null ? stats.lastError :
 				stats.effectWarning != null ? stats.effectWarning :

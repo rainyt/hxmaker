@@ -1,5 +1,6 @@
 package hx.display3d;
 
+import haxe.ds.ReadOnlyArray;
 import hx.geom.Ray3D;
 import hx.render3d.PickResult3D;
 import hx.render3d.Raycaster3D;
@@ -8,6 +9,8 @@ import hx.render3d.GpuCachePolicy3D;
 import hx.render3d.BatchMode3D;
 import hx.render3d.SceneQuality3D;
 import hx.light.ReflectionProbe3D;
+import hx.render3d.CameraView3D;
+import hx.render3d.PostProcess3D;
 
 /** 独立于二维布局和 GPU 的三维世界。场景解绑后仍可重新使用。 */
 class Scene3D {
@@ -51,6 +54,49 @@ class Scene3D {
 	private function set_quality(value:SceneQuality3D):SceneQuality3D {
 		if (quality != value) requestRender();
 		return quality = value;
+	}
+
+	/** 为 null 或参数全部中性时，主画面直接绘制到舞台。 */
+	public var postProcess(default, set):PostProcess3D;
+	/** 按注册顺序刷新并合成。通过 addView 和 removeView 管理写入权。 */
+	public var views(get, never):ReadOnlyArray<CameraView3D>;
+	private var _views:Array<CameraView3D> = [];
+	@:noCompletion public var viewVersion(default, null):Int = 0;
+	@:noCompletion public var enabledViews(default, null):Int = 0;
+
+	/** 在注册、注销和开关时更新，避免每帧为关闭的副视图准备队列和设备资源。 */
+	@:allow(hx.render3d.CameraView3D)
+	private function changeViews(delta:Int):Void {
+		enabledViews += delta;
+		viewVersion++;
+		requestRender();
+	}
+
+	private inline function get_views():ReadOnlyArray<CameraView3D> return _views;
+
+	private function set_postProcess(value:PostProcess3D):PostProcess3D {
+		if (postProcess != value) requestRender();
+		return postProcess = value;
+	}
+
+	public function addView(view:CameraView3D):CameraView3D {
+		if (isDisposed || view == null || view.target.disposed) throw "无法添加无效视图";
+		if (view._scene == this) return view;
+		if (view.target._writer != null) throw "每张渲染纹理只能有一个写入视图";
+		view.target.invalidate();
+		view._scene = this;
+		view.target._writer = view;
+		_views.push(view);
+		changeViews(view.enabled ? 1 : 0);
+		return view;
+	}
+
+	public function removeView(view:CameraView3D):Bool {
+		if (!_views.remove(view)) return false;
+		view.target._writer = null;
+		view._scene = null;
+		changeViews(view.enabled ? -1 : 0);
+		return true;
 	}
 
 	public var stats(default, null):RenderStats3D = new RenderStats3D();
@@ -136,6 +182,14 @@ class Scene3D {
 		#if hxmaker_3d_profile
 		stats.profile.onFrame = null;
 		#end
+		for (view in _views) {
+			view.target._writer = null;
+			view._scene = null;
+		}
+		_views.resize(0);
+		enabledViews = 0;
+		viewVersion++;
+		postProcess = null;
 		particles = null;
 		environment = null;
 		reflectionProbes.resize(0);

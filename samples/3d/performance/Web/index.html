@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>hxmaker · 3D 性能实验室</title>
+<link rel="icon" href="./favicon.png">
 <link rel="stylesheet" href="./panel.css">
 ::foreach linkedLibraries::<script src="::__current__::"></script>
 ::end::<script src="./::APP_FILE::.js"></script>
@@ -104,6 +105,32 @@
 <label>IBL 镜面 <span id="iblSpecularValue">100%</span><input type="range" id="iblSpecular" min="0" max="200" step="5" value="100"></label>
 </div>
 </div>
+<div id="postSettings" hidden>
+<div class="pair">
+<label>副相机<select id="views"><option value="off">关闭</option><option value="texture">展台屏幕</option><option value="inset">俯视窗口</option><option value="both">两者同时</option></select></label>
+<label>每路分辨率<select id="viewSize"><option value="160">160 × 90</option><option value="320">320 × 180</option><option value="640">640 × 360</option></select></label>
+</div>
+<div class="pair">
+<label>刷新间隔<select id="viewInterval"><option value="1">每帧</option><option value="2">每 2 帧</option><option value="4">每 4 帧</option><option value="0">手动</option></select></label>
+<button type="button" id="refreshViews">刷新副相机</button>
+</div>
+<div class="pair">
+<label>主画面比例 <span id="renderScaleValue"></span><input type="range" id="renderScale" min="25" max="200" value="100"></label>
+<label><input type="checkbox" id="fxaa"> FXAA 抗锯齿</label>
+</div>
+<div class="pair">
+<label>曝光 <span id="exposureValue"></span><input type="range" id="exposure" min="0" max="200" value="100"></label>
+<label>对比度 <span id="contrastValue"></span><input type="range" id="contrast" min="0" max="200" value="100"></label>
+</div>
+<div class="pair">
+<label>饱和度 <span id="saturationValue"></span><input type="range" id="saturation" min="0" max="200" value="100"></label>
+<label>散焦半径 <span id="blurValue"></span><input type="range" id="blur" min="0" max="12" value="0"></label>
+</div>
+<div class="pair">
+<label>对焦距离 <span id="focusValue"></span><input type="range" id="focus" min="0.1" max="20" step="0.1" value="7.5"></label>
+<label>散焦过渡 <span id="focusRangeValue"></span><input type="range" id="focusRange" min="0.1" max="10" step="0.1" value="2"></label>
+</div>
+</div>
 <div id="toonSettings" hidden>
 <div class="checks">
 <label><input type="checkbox" id="toon" checked>Toon 色阶</label>
@@ -144,7 +171,7 @@
 <label><input type="checkbox" id="gpuTimer" checked>GPU 计时</label>
 </div>
 <div class="pair">
-<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option><option value="regions">跨区对照</option><option value="spatial">5.5 性能对照</option><option value="quality">5.6 画质对照</option><option value="sky">6.1 天空对照</option><option value="atmosphere">6.1 P2 星空与大气</option><option value="volume">6.1 P3 体积云对照</option><option value="ibl">6.2 法线 / IBL 对照</option><option value="toon">6.3 Toon / 材质对照</option></select></label>
+<label>采样内容<select id="scope"><option value="one">当前场景</option><option value="suite">标准套件</option><option value="geometry">几何对照</option><option value="regions">跨区对照</option><option value="spatial">5.5 性能对照</option><option value="quality">5.6 画质对照</option><option value="sky">6.1 天空对照</option><option value="atmosphere">6.1 P2 星空与大气</option><option value="volume">6.1 P3 体积云对照</option><option value="ibl">6.2 法线 / IBL 对照</option><option value="toon">6.3 Toon / 材质对照</option><option value="views">6.4 视口 / 后处理对照</option></select></label>
 <label>每项时长<select id="duration"><option value="5">5 秒</option><option value="15" selected>15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="1800">30 分钟</option></select></label>
 </div>
 </fieldset>

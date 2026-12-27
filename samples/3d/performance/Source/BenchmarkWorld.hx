@@ -37,6 +37,7 @@ class BenchmarkWorld {
 	public var route(default, null):RegionRoute;
 	public var recycling:Bool = false;
 	public var emptyPhase(default, null):Bool = false;
+	private var _views:ViewGallery;
 	private var _cube:CubeTexture3D;
 	private var _secondCube:CubeTexture3D;
 	private var _env:Environment3D;
@@ -95,6 +96,10 @@ class BenchmarkWorld {
 	}
 
 	private function clear():Void {
+		if (_views != null) {
+			_views.dispose();
+			_views = null;
+		}
 		scene.root.spatialIndexEnabled = false;
 		_poseLod = null;
 		releaseActors();
@@ -162,14 +167,14 @@ class BenchmarkWorld {
 		if (value.pose == "lod") _poseLod = new AnimationLod3D(height * 1.55, height * 1.95);
 		var cloudScene:Bool = value.kind == "clouds";
 		var iblScene:Bool = value.kind == "ibl";
-		var toonScene:Bool = value.kind == "toon";
+		var galleryScene:Bool = value.kind == "toon" || value.kind == "views";
 		var showcase:Bool = iblScene && value.count == 6;
-		_camera.fieldOfView = toonScene ? 36 : iblScene ? 38 : value.perspective && value.kind != "sky" && !cloudScene ? 46 : 60;
-		_camera.orthographicHeight = toonScene || iblScene ? 0 : value.perspective ? 0 : height;
+		_camera.fieldOfView = galleryScene ? 36 : iblScene ? 38 : value.perspective && value.kind != "sky" && !cloudScene ? 46 : 60;
+		_camera.orthographicHeight = galleryScene || iblScene ? 0 : value.perspective ? 0 : height;
 		_camera.far = 2000;
 		var tilt:Float = actors ? 0.85 : 1.3;
-		var aim:Float = toonScene ? 1.53 : iblScene ? (showcase ? 0.85 : 1.75) : actors ? 1.45 : cloudScene ? 2.5 : 0;
-		if (toonScene) _camera.setPosition(0, 2.9, 7.35);
+		var aim:Float = galleryScene ? 1.53 : iblScene ? (showcase ? 0.85 : 1.75) : actors ? 1.45 : cloudScene ? 2.5 : 0;
+		if (galleryScene) _camera.setPosition(0, 2.9, 7.35);
 		else if (iblScene) _camera.setPosition(0, showcase ? 6.28 : 2.15, showcase ? 6.38 : 7.3);
 		else if (value.kind == "sky") _camera.setPosition(0, 0, 5);
 		else if (cloudScene) _camera.setPosition(0, 1.5, 9);
@@ -218,7 +223,7 @@ class BenchmarkWorld {
 				env.fogStart = 0;
 				env.fogEnd = 0;
 			}
-			if (toonScene) {
+			if (galleryScene) {
 				env.sun.direction.setTo(0.7, -1.15, -0.8);
 				env.sun.softShadows = true;
 				env.sun.color = 0xfff5e9;
@@ -255,14 +260,15 @@ class BenchmarkWorld {
 				rim.position.setTo(4.2, 3.2, -1.5);
 				env.addLight(rim);
 			}
-			if (!iblScene && !toonScene) applyEnvironmentSky(env, value);
+			if (!iblScene && !galleryScene) applyEnvironmentSky(env, value);
 			_env = env;
 			scene.environment = env;
 		}
 		if (iblScene) {
 			buildIblScene(scene, value);
-		} else if (toonScene) {
+		} else if (galleryScene) {
 			buildToonScene(scene, value);
+			if (value.views != null) _views = new ViewGallery(scene, _actors[0], value.views);
 		} else if (value.kind == "sky") {
 			// 留出地平线，使用同一组前景比较三种背景的开销。
 			var geometry:Geometry3D = Geometry3D.sphere(0.72, 36, 24);
@@ -315,11 +321,16 @@ class BenchmarkWorld {
 		}
 		if (route == null) {
 			var floor:Bool = (actors && value.kind != "cycle") || value.kind == "crops";
-			orbit.home(0, aim, 0, toonScene ? 2 : iblScene ? 1 : cloudScene ? -25 : floor ? 1 : -88);
+			orbit.home(0, aim, 0, galleryScene ? 2 : iblScene ? 1 : cloudScene ? -25 : floor ? 1 : -88);
 		}
 		if (iblScene) applyIblState(value);
-		else if (toonScene) applyToonState(value);
+		else if (galleryScene) applyToonState(value);
 		scene.requestRender();
+	}
+
+	public function updateViews(value:CaseConfig):Void {
+		config = value;
+		_views.apply(value.views);
 	}
 
 	private function iblSize(value:CaseConfig):Int {

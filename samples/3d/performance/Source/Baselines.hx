@@ -124,6 +124,13 @@ class Baselines {
 				if (Reflect.hasField(r.runtime, "outlineWarning") && r.runtime.outlineWarning != null)
 					detail += " · 描边降级：" + r.runtime.outlineWarning;
 			}
+			if (c.views != null && r.runtime.viewCount != null) {
+				detail += " · 副相机 " + r.runtime.viewCount + " 路";
+				if (r.runtime.viewCount > 0) detail += " × " + c.views.width + " px";
+				detail += r.runtime.postWidth > 0 ? " · 主画面 " + r.runtime.postWidth + "×" + r.runtime.postHeight : " · 直绘";
+				detail += " · 合成 " + r.runtime.postDrawCalls + " 次 · 额外目标 " + Panel.mib(r.runtime.viewBytes) + " MiB";
+				if (r.runtime.viewWarning != null) detail += " · " + r.runtime.viewWarning;
+			}
 			if (c.spatial) detail += " · 空间索引";
 			if (c.lod) detail += " · 几何 LOD";
 			if (c.pose == "lod") detail += " · 动画降频";

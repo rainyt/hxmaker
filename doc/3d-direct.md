@@ -1,6 +1,6 @@
 # 三维主场景直绘
 
-在 OpenFL 的主帧缓冲中先画一次三维世界，再由原有 hxmaker 二维渲染器绘制 UI。当前支持一个主场景和一台活动相机。最新 HTML5 调试版在 [GLB 角色与骨骼动画](3d-model.md) 上展示[第四阶段实时光照与阴影](3d-lighting.md)。点击“切换展示场景”可依次查看深度遮挡与几何拾取。
+默认在 OpenFL 主帧缓冲中绘制三维世界，再由原有 hxmaker 二维渲染器绘制 UI。一个主场景绑定一台主相机，可按需添加[独立副视图与主画面后处理](3d-views.md)。最新 HTML5 调试版在 [GLB 角色与骨骼动画](3d-model.md) 上展示[第四阶段实时光照与阴影](3d-lighting.md)。点击“切换展示场景”可依次查看深度遮挡与几何拾取。
 
 ## 示例镜头操作
 
@@ -9,6 +9,8 @@
 右上角“画质”按钮在默认、自动、低、中、高之间循环，并显示实际档位；也可在 DOM 可用时通过 `?quality=low` 等地址参数预选。切换只限制场景已开启的效果，不修改环境、灯光、材质或模型。光照展示页的天空按钮还可切换关闭、渐变、六面、程序化、双六面混合、夜空、日落和白天，并支持 `?sky=procedural&clouds=high`、`?sky=blend&mix=50`、`?sky=night`、`?sky=sunset`、`?sky=day`、`stars=on|off`、`atmosphere=on|off`、`starDensity=0..100`、`sunHeight=-90..90`、`mix=0..100`、`sun=follow|noon|dusk|off`、`moon=night|follow|off` 等参数；程序化/混合未显式指定日月时默认使用视角内可见的 `dusk`/`night` 预设，`night`/`sunset`/`day` 默认开启对应可见星月、低角度太阳或日光并叠加轻量大气，`follow` 保持真实主光跟随，显式 `mix=0` 只显示主天空；旧场景默认参数和灯光保持不变。星空/大气仅程序化天空生效且默认关闭，受 `quality` 档位约束，低档作为正常策略回退 P1 并记录实际 `off`（不设降级警告），非程序化天空不传递这些参数，P2 着色器失败先回退 P1 再基础天空。P3 支持 `?sky=day&volume=high&cloudShadow=on`、`?sky=night&volume=high` 及 `volume=off|low|high`、`cloudShadow=on|off`、`volumeCoverage=0..100`：体积云与 P1 解析云互斥、低画质正常关闭、中画质最多低档，云影独立默认关且只衰减主光；启用体积云时示例主光对齐天空太阳方向。完整接口见 [6.1 扩展天空](3d-lighting.md#61-扩展天空混合程序化日月与动态云)、[P2 说明](3d-lighting.md#可控星空与轻量大气近似61-p2) 与 [P3 说明](3d-lighting.md#体积云与云影61-p3)。 6.3 支持显式 `?toon=on|off`、`?rim=on|off`、`?outline=on|off` 作用于蒙皮角色，`?lightmap=on`、`?vertexColor=on`、`?custom=on` 在示例展示地面/材质上启用对应扩展；参数默认全部关闭，旧二维 UI、PBR 与 6.1/6.2 入口不变。实现与限制见 [6.3 说明](3d-lighting.md#63-通用材质扩展自定义-shader-toon描边与-lightmap)。6.2 支持显式 `?ibl=on`、`?normal=on`、`?probe=on` 及其组合，`ibl=on` 时可加 `diffuse`、`specular` 百分比：`normal=on` 给蒙皮角色和两个侧前材质球加示例法线贴图，`ibl=on` 启用摄影棚全局 IBL（未指定 `sky` 时同时显示摄影棚六面背景），`probe=on` 添加覆盖左侧的局部反射探针；这些参数默认全部关闭，原入口与 P3 不变。算法、限制与 6.2 示例 URL 见 [6.2 说明](3d-lighting.md#62-法线贴图环境-ibl-与局部反射探针)。
 
 透视模式调整视场角，正交模式调整可见高度，倍率范围为 0.4～8 倍。切换投影保留当前角度和倍率，切换展示场景时恢复该场景的默认取景。镜头逻辑位于[示例共用代码](../samples/3d/shared/OrbitPreview.hx)，不会给普通引擎项目添加输入监听。
+
+6.4 可用 `?views=inset&viewSize=320&viewInterval=2&renderScale=75&fxaa=on` 在左上角显示俯视窗口，或用 `?contrast=110&saturation=80&blur=4&focus=7.5&focusRange=2` 观察调色与景深。点击“读取统计”查看主画面尺寸、副视图与合成提交、额外显存或降级提示。双相机与材质屏幕示例见[性能实验室](../samples/3d/performance/README.md)。
 
 ## 接入
 
@@ -104,4 +106,4 @@ if (hit != null) {
 | 交替改变两个透明平面的加入顺序，再切换标题描边 | 透明重叠区域保持同色，二维文字和色条继续正常绘制 |
 | 在默认 960 × 640 窗口、几何体展示场景中读取统计 | 透明网格为 2，顶点缓冲为 4，剔除数量大于零。绘制次数加剔除数量为 39 |
 
-主场景仍直接绘制到窗口。阴影和泛光使用独立的辅助目标，暂不支持任意二维层级中的三维视口。直绘与离屏方案的耗时差异需要同场景、同分辨率的实测数据。
+默认主画面仍直接绘制到窗口。副视口合成位于二维 UI 之前，暂不支持任意二维层级中的三维视口。离屏与直绘的差异可使用 [6.4 对照](3d-views.md) 验收。

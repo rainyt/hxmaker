@@ -58,7 +58,8 @@ class Recorder {
 		"effectiveShadowSize","effectiveLocalLights","effectiveBloom","skyTextureReads","skyBlend",
 		"normalRequestedMeshes","normalMappedMeshes","normalTextureReads",
 		"iblGlobalMeshes","iblProbeMeshes","iblAtlasBytes","iblBakeSamples","iblDiffuseReads","iblSpecularReads",
-		"toonMeshes","rimMeshes","vertexColorMeshes","uv1Meshes","lightmapMeshes","lightmapTextureReads","customShadedMeshes","outlineDrawCalls","outlineTriangles"
+		"toonMeshes","rimMeshes","vertexColorMeshes","uv1Meshes","lightmapMeshes","lightmapTextureReads","customShadedMeshes","outlineDrawCalls","outlineTriangles",
+		"viewMs","postMs","viewCount","viewUpdates","viewDrawCalls","viewTriangles","postDrawCalls","viewBytes"
 	];
 
 	public function new() {
@@ -81,7 +82,7 @@ class Recorder {
 		if (s.fallbackInstances > 0) sawFallback = true;
 		if (s.indexedDrawCalls > 0) sawIndex = true;
 		if (s.multiTextureBatches > 0) sawMulti = true;
-		if (s.effectWarning != null) warning = s.effectWarning;
+		if (s.viewWarning != null || s.effectWarning != null) warning = s.viewWarning ?? s.effectWarning;
 		frames++;
 		seconds += p.frameMs / 1000;
 		_interval.push(p.frameMs);
@@ -183,6 +184,14 @@ class Recorder {
 		_totals[i++] += s.customShadedMeshes;
 		_totals[i++] += s.outlineDrawCalls;
 		_totals[i++] += s.outlineTriangles;
+		_totals[i++] += p.viewMs;
+		_totals[i++] += p.postMs;
+		_totals[i++] += s.viewCount;
+		_totals[i++] += s.viewUpdates;
+		_totals[i++] += s.viewDrawCalls;
+		_totals[i++] += s.viewTriangles;
+		_totals[i++] += s.postDrawCalls;
+		_totals[i++] += s.viewBytes;
 		_created += p.createdResources;
 		_released += p.releasedResources;
 		_reuploads += p.reuploads;

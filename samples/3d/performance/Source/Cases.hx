@@ -1,14 +1,14 @@
 package;
 
 class Cases {
-	public static var kinds:Array<String> = ["actors","boxes","spheres","culling","particles","mixed","cycle","empty","crops","zones","sky","clouds","ibl","toon"];
-	public static var names:Array<String> = ["GLB 骨骼角色","静态立方体","PBR 材质球","大场景裁剪","动态粒子","2D 与 3D 混合","角色资源循环","空场景","农田作物","跨区资源往返","天空盒与环境","体积云与云影","法线贴图与 IBL","Toon 与扩展材质"];
-	public static var units:Array<String> = ["角色数量","方块数量","球体数量","方块数量","粒子数量","角色数量","每轮角色数","场景数量","作物数量","每区实例数","材质球数量","参照物体","展示内容","展示内容"];
+	public static var kinds:Array<String> = ["actors","boxes","spheres","culling","particles","mixed","cycle","empty","crops","zones","sky","clouds","ibl","toon","views"];
+	public static var names:Array<String> = ["GLB 骨骼角色","静态立方体","PBR 材质球","大场景裁剪","动态粒子","2D 与 3D 混合","角色资源循环","空场景","农田作物","跨区资源往返","天空盒与环境","体积云与云影","法线贴图与 IBL","Toon 与扩展材质","多相机与后处理"];
+	public static var units:Array<String> = ["角色数量","方块数量","球体数量","方块数量","粒子数量","角色数量","每轮角色数","场景数量","作物数量","每区实例数","材质球数量","参照物体","展示内容","展示内容","展示内容"];
 	public static var levels:Array<Array<Int>> = [
 		[1,3,10,30,50,100,200,500],[100,500,1000,5000,10000,20000,50000],[10,50,100,250,500,1000],
-		[1000,5000,10000,20000,50000],[100,500,1000,5000,10000,20000],[1,3,10,30,50,100],[1,3,10,30],[1],[100,500,1000,5000,10000,20000],[128,512,2048,8192],[0,1,3],[1,3,5],[6,3],[1]
+		[1000,5000,10000,20000,50000],[100,500,1000,5000,10000,20000],[1,3,10,30,50,100],[1,3,10,30],[1],[100,500,1000,5000,10000,20000],[128,512,2048,8192],[0,1,3],[1,3,5],[6,3],[1],[1]
 	];
-	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1,1000,512,3,3,6,1];
+	public static var defaults:Array<Int> = [10,500,50,10000,1000,10,3,1,1000,512,3,3,6,1,1];
 
 	/** 兼容旧基线中缺失 quality 字段的记录。 */
 	public static inline function quality(c:CaseConfig):String {
@@ -205,8 +205,23 @@ class Cases {
 		return c != null && c.kind == "toon";
 	}
 
-	public static inline function label(c:CaseConfig):String {
+	public static function label(c:CaseConfig):String {
 		if (c.kind == "ibl") return c.count == 3 ? "镜像与蒙皮" : "摄影棚材质球";
+		if (c.kind == "views" && c.views != null) {
+			var v:SampleViews = c.views;
+			var label:String = switch (v.mode) {
+				case "texture": "展台屏幕";
+				case "inset": "俯视窗口";
+				case "both": "双副相机";
+				default: "主相机";
+			};
+			if (v.mode != "off") label += v.interval == 0 ? " · 手动" : " · 每 " + v.interval + " 帧";
+			if (v.scale != 100) label += " · " + v.scale + "%";
+			if (v.fxaa) label += " · FXAA";
+			if (v.exposure != 100 || v.contrast != 100 || v.saturation != 100) label += " · 调色";
+			if (v.blur > 0) label += " · 景深";
+			return label;
+		}
 		if (c.kind == "toon") return "Toon 与扩展材质";
 		var q:String = quality(c);
 		var n:Int = lights(c);
@@ -226,13 +241,18 @@ class Cases {
 		var cloudScene:Bool = kind == "clouds";
 		var iblScene:Bool = kind == "ibl";
 		var toonScene:Bool = kind == "toon";
-		var lit:Bool = iblScene || toonScene || kind == "sky" || cloudScene || kind == "actors" || kind == "mixed" || kind == "spheres" || kind == "crops";
+		var views:SampleViews = null;
+		if (kind == "views") {
+			views = new SampleViews();
+			views.mode = "both";
+		}
+		var lit:Bool = views != null || iblScene || toonScene || kind == "sky" || cloudScene || kind == "actors" || kind == "mixed" || kind == "spheres" || kind == "crops";
 		var animation:Bool = !iblScene && (kind != "sky" && !cloudScene && kind != "zones" && kind != "crops" && kind != "empty" && kind != "boxes" && kind != "spheres");
-		return {kind:kind, spatial:false, lod:false, pose:"full", perspective:iblScene || toonScene || kind == "sky" || cloudScene,
+		return {kind:kind, views:views, spatial:false, lod:false, pose:"full", perspective:views != null || iblScene || toonScene || kind == "sky" || cloudScene,
 			sky:iblScene ? "cube" : toonScene ? "gradient" : kind == "sky" ? "cube" : cloudScene ? "day" : lit ? "gradient" : "off", yaw:0, regionMode:"camera", budget:kind == "zones" ? 2 : -1, hold:600, draw:(kind == "crops" || kind == "zones") ? "instance" : "plain", chunk:kind == "crops" ? 16 : 0,
 			indexed:true, count:count == 0 ? defaults[kinds.indexOf(kind)] : count, batch:"multi", skin:"gpu",
-			shadow:toonScene ? 512 : iblScene ? 1024 : actor(kind) && lit ? 512 : 0, animation:animation,
-			lighting:lit, bloom:false, gpuTimer:true, quality:"default", lights:(iblScene || toonScene) ? 0 : 1,
+			shadow:toonScene || views != null ? 512 : iblScene ? 1024 : actor(kind) && lit ? 512 : 0, animation:animation,
+			lighting:lit, bloom:false, gpuTimer:true, quality:"default", lights:(iblScene || toonScene || views != null) ? 0 : 1,
 			mix:0, clouds:"off", sunPreset:cloudScene ? "noon" : "off", moonPreset:"off",
 			stars:false, atmosphere:cloudScene, starDensity:55, sunHeight:cloudScene ? 25 : SampleSky.NO_SUN_HEIGHT,
 			volume:cloudScene ? "high" : "off", cloudShadow:cloudScene, volumeCoverage:55,
@@ -274,6 +294,34 @@ class Cases {
 		full.probe = true;
 		result.push(full);
 		for (c in result) c.gpuTimer = gpuTimer;
+		return result;
+	}
+
+	/** 固定角色姿态、主光和视角。分别衡量单项、双视图降频与组合效果。 */
+	public static function viewSuite(gpuTimer:Bool):Array<CaseConfig> {
+		var result:Array<CaseConfig> = [];
+		for (step in 0...10) {
+			var c:CaseConfig = preset("views");
+			c.animation = false;
+			c.gpuTimer = gpuTimer;
+			var v:SampleViews = c.views;
+			v.mode = switch (step) {
+				case 1: "texture";
+				case 2: "inset";
+				case 3, 4, 9: "both";
+				default: "off";
+			};
+			if (step == 4) v.interval = 4;
+			if (step == 5) v.scale = 75;
+			if (step == 6 || step == 9) v.fxaa = true;
+			if (step == 7 || step == 9) {
+				v.exposure = 108;
+				v.contrast = 112;
+				v.saturation = 75;
+			}
+			if (step == 8 || step == 9) v.blur = 5;
+			result.push(c);
+		}
 		return result;
 	}
 

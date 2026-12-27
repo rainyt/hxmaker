@@ -3,6 +3,8 @@ package;
 /** 负载参数与采样时长分离，便于按相同条件跨版本比较。 */
 typedef CaseConfig = {
 	var kind:String;
+	/** 仅视口实验保存镜头参数。 */
+	var views:SampleViews;
 	var spatial:Bool;
 	var lod:Bool;
 	var pose:String;

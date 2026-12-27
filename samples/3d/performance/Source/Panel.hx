@@ -13,7 +13,8 @@ import js.html.SelectElement;
 /** DOM 与趋势图限频刷新，三维帧回调只写入固定长度的环形记录。 */
 class Panel {
 	private static inline var SIZE:Int = 120;
-	private var _rows:Array<Array<Float>> = [for (_ in 0...SIZE) [for (_ in 0...16) 0.0]];
+	private static inline var COLUMNS:Int = 18;
+	private var _rows:Array<Array<Float>> = [for (_ in 0...SIZE) [for (_ in 0...COLUMNS) 0.0]];
 	private var _next:Int = 0;
 	private var _length:Int = 0;
 	private var _chart:CanvasElement;
@@ -49,8 +50,11 @@ class Panel {
 		_chart = cast el("chart");
 		for (i in 0...Cases.kinds.length) option("kind", Cases.kinds[i], Cases.names[i]);
 		_ms.push("　资源回收与计量");
+		_ms.push("　副相机与目标准备");
+		_ms.push("　主后处理与视口合成");
 		rows("timings", _ms);
-		rows("draw", ["主场景 / 阴影","天空 / 粒子 / 泛光","合批节省 / 多纹理批次","网格程序 / 纹理绑定","二维绘制估计","阴影图","索引 / 实例绘制","静态批次","描边提交 / 三角形"]);
+		rows("draw", ["主场景 / 阴影","天空 / 粒子 / 泛光","合批节省 / 多纹理批次","网格程序 / 纹理绑定","二维绘制估计","阴影图","索引 / 实例绘制","静态批次","描边提交 / 三角形",
+			"副视图 / 当帧刷新","副视图提交 / 三角形","后处理与视口合成","主画面离屏尺寸","FXAA / 调色 / 景深","视图与后处理 MiB"]);
 		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO","驻留顶点","硬件 / 回退实例",
 			"索引检测 / 跳过物件","索引重建 / 更新叶块","降档物件 / 减少三角形","姿态计算 / 复用 / 跳过"]);
 		rows("buffers", ["顶点缓冲 / 纹理数量","顶点缓冲 MiB","纹理含多级贴图 MiB","效果目标 MiB","顶点上传 KiB/帧","纹理上传 KiB/帧","索引 / 实例 KiB","两类上传 B/帧"]);
@@ -125,6 +129,8 @@ class Panel {
 		row[13] = p.instanceUploadBytes;
 		row[14] = p.stateQueries;
 		row[15] = p.residencyMs;
+		row[16] = p.viewMs;
+		row[17] = p.postMs;
 		if (p.gpuFrame >= 0 && p.frame - p.gpuFrame <= _length && p.frame - p.gpuFrame < SIZE) {
 			_rows[(_next + SIZE - (p.frame - p.gpuFrame)) % SIZE][9] = p.gpuMs;
 			_lastGpu = p.gpuFrame;
@@ -137,13 +143,13 @@ class Panel {
 		if (_last == null || _length == 0) return;
 		var s:RenderStats3D = _last;
 		var p:RenderProfile3D = s.profile;
-		var sum:Array<Float> = [for (_ in 0...16) 0.0];
+		var sum:Array<Float> = [for (_ in 0...COLUMNS) 0.0];
 		var times:Array<Float> = [];
 		var samples:Int = 0;
 		for (i in 0..._length) {
 			var row:Array<Float> = _rows[i];
 			times.push(row[0]);
-			for (k in 0...16) if (row[k] >= 0) sum[k] += row[k];
+			for (k in 0...COLUMNS) if (row[k] >= 0) sum[k] += row[k];
 			if (row[9] >= 0) samples++;
 		}
 		times.sort(function(a:Float,b:Float):Int return a < b ? -1 : a > b ? 1 : 0);
@@ -166,6 +172,12 @@ class Panel {
 		text("draw6", s.indexedDrawCalls + " / " + s.instancedDrawCalls);
 		text("draw7", Std.string(s.staticBatches));
 		text("draw8", s.outlineDrawCalls + " / " + s.outlineTriangles);
+		text("draw9", s.viewCount + " / " + s.viewUpdates);
+		text("draw10", s.viewDrawCalls + " / " + s.viewTriangles);
+		text("draw11", Std.string(s.postDrawCalls));
+		text("draw12", s.postWidth > 0 ? s.postWidth + " × " + s.postHeight : "直绘");
+		text("draw13", (s.postFxaa ? "开" : "关") + " / " + (s.postColor ? "开" : "关") + " / " + (s.postDepthOfField ? "开" : "关"));
+		text("draw14", mib(s.viewBytes));
 		text("path", s.fallbackInstances > 0 ? "逐实例回退" : s.instancedDrawCalls > 0 ? 'GPU 实例 × ${s.hardwareInstances}' :
 			s.staticBatches > 0 ? '静态合批 × ${s.staticBatches}' : s.indexedDrawCalls > 0 ? "索引绘制" : "");
 		text("nodes0", s.visibleMeshes + " / " + s.culledMeshes);
@@ -189,6 +201,8 @@ class Panel {
 		text("buffers6", fmt(p.indexBytes / 1024) + " / " + fmt(p.instanceBytes / 1024));
 		text("buffers7", fmt(sum[12] / _length,1) + " / " + fmt(sum[13] / _length,1));
 		text("timings9", fmt(sum[15] / _length));
+		text("timings10", fmt(sum[16] / _length));
+		text("timings11", fmt(sum[17] / _length));
 		text("queries", fmt(sum[14] / _length, 1));
 		text("qualityPanel0", tierName(s.requestedQuality) + " → " + tierName(s.effectiveQuality));
 		text("qualityPanel1", (s.effectiveShadows ? s.effectiveShadowSize + " px" : "关闭") + " / " + s.effectiveLocalLights);

@@ -11,7 +11,39 @@ class RenderStats3D {
 	#end
 
 	public var frames(default, null):Int = 0;
-	/** 含主网格、阴影、天空和后处理，排除二维 UI。 */
+	/** 副视图数量、当帧刷新数、几何与天空提交数。三角形包含副视图描边，不含全屏三角形。 */
+	public var viewCount(default, null):Int = 0;
+	public var viewUpdates(default, null):Int = 0;
+	public var viewDrawCalls(default, null):Int = 0;
+	public var viewTriangles(default, null):Int = 0;
+	/** 主后处理和视口合成的总提交数。主画面直绘时后处理尺寸为零。 */
+	public var postDrawCalls(default, null):Int = 0;
+	public var postWidth(default, null):Int = 0;
+	public var postHeight(default, null):Int = 0;
+	public var postFxaa(default, null):Bool = false;
+	public var postColor(default, null):Bool = false;
+	public var postDepthOfField(default, null):Bool = false;
+	/** 含副视图和主后处理的颜色、深度目标，已计入 targetBytes。 */
+	public var viewBytes(default, null):Float = 0;
+	public var viewWarning(default, null):String;
+
+	@:noCompletion public function recordViews(count:Int, updates:Int, draws:Int, faces:Int, post:Int, bytes:Float, warning:String,
+			width:Int, height:Int, fxaa:Bool, color:Bool, depth:Bool):Void {
+		viewCount = count;
+		viewUpdates = updates;
+		viewDrawCalls = draws;
+		viewTriangles = faces;
+		postDrawCalls = post;
+		viewBytes = bytes;
+		viewWarning = warning;
+		postWidth = width;
+		postHeight = height;
+		postFxaa = fxaa;
+		postColor = color;
+		postDepthOfField = depth;
+	}
+
+	/** 含主网格、阴影、天空、副视图和后处理，排除二维 UI。 */
 	public var drawCalls(default, null):Int = 0;
 	public var mainDrawCalls(default, null):Int = 0;
 	public var shadowDrawCalls(default, null):Int = 0;
@@ -48,7 +80,7 @@ class RenderStats3D {
 		shadowCached = cached;
 		targetBytes = bytes;
 		effectWarning = warning;
-		drawCalls = mainDrawCalls + outlines + shadows + sky + bloom + particles;
+		drawCalls = mainDrawCalls + outlines + shadows + sky + bloom + particles + viewDrawCalls + postDrawCalls;
 	}
 	/** 完成可见性裁剪后的网格数，每网格单独绘制时的提交次数。 */
 	public var visibleMeshes(default, null):Int = 0;
@@ -238,6 +270,7 @@ class RenderStats3D {
 
 	@:noCompletion public function record(calls:Int, faces:Int, buffers:Int, depth:Int, culled:Int = 0, transparent:Int = 0,
 		textureCount:Int = 0, gpu:Int = 0, cpu:Int = 0, visible:Int = -1, multi:Int = 0, indexed:Int = 0, instanced:Int = 0, hardware:Int = 0, fallback:Int = 0, baked:Int = 0):Void {
+		if (viewBytes != 0 || viewWarning != null) clearViews();
 		frames++;
 		mainDrawCalls = calls;
 		recordEffects(0, 0, 0, false, 0, null);
@@ -259,7 +292,12 @@ class RenderStats3D {
 		lastError = null;
 	}
 
+	private function clearViews():Void {
+		recordViews(0, 0, 0, 0, 0, 0, null, 0, 0, false, false, false);
+	}
+
 	@:noCompletion public function reset(error:String = null):Void {
+		clearViews();
 		#if hxmaker_3d_profile
 		profile.reset();
 		#end

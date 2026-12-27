@@ -13,8 +13,8 @@ class CubeTexture3D {
 		if (positiveX == null) throw "天空盒缺少正 X 方向贴图";
 		size = positiveX.width;
 		for (face in _faces) {
-			if (face == null || face.width != size || face.height != size)
-				throw "天空盒需要六张边长相同的正方形贴图";
+			if (face == null || face.pixels == null || face.width != size || face.height != size)
+				throw "天空盒需要六张有像素数据且边长相同的正方形贴图";
 		}
 		if (mipmaps && (size & (size - 1)) != 0) throw "启用多级纹理时，天空盒边长必须是二的幂";
 		this.mipmaps = mipmaps;

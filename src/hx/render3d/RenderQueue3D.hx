@@ -19,6 +19,7 @@ class RenderQueue3D {
 	private var _lightFrustum:Frustum3D;
 	private var _shadows:Bool;
 	private var _lit:Bool;
+	private var _secondary:Bool;
 	private var _pixelScale:Float;
 	private var _viewHeight:Int;
 	private var _verticalRow:Int;
@@ -37,7 +38,8 @@ class RenderQueue3D {
 
 	public function new() {}
 
-	public function collect(root:Node3D, viewProjection:Matrix3D, lightVP:Matrix3D = null, viewHeight:Int = 0, clockwise:Bool = false, lit:Bool = true):Void {
+	public function collect(root:Node3D, viewProjection:Matrix3D, lightVP:Matrix3D = null, viewHeight:Int = 0, clockwise:Bool = false, lit:Bool = true, secondary:Bool = false):Void {
+		_secondary = secondary;
 		_lit = lit;
 		#if hxmaker_3d_profile
 		visitedNodes = worldUpdates = spatialTests = spatialSkipped = spatialRefits = spatialBuilds = 0;
@@ -80,7 +82,7 @@ class RenderQueue3D {
 				// 主相机外的网格也可能投影到可见区域，两次裁剪共享一次变换和包围盒。
 				var casts:Bool = _shadows && solid && mesh.castShadow && (!mesh.frustumCulling || _lightFrustum.intersects(box));
 				var inside:Bool = !mesh.frustumCulling || _frustum.intersects(box);
-				if (mesh.lod != null && (inside || casts)) {
+				if (mesh.lod != null && !_secondary && (inside || casts)) {
 					if (_pixelScale < 0) {
 						var row:Int = _verticalRow;
 						_pixelScale = _viewHeight * Math.sqrt(vp[row]*vp[row] + vp[row+4]*vp[row+4] + vp[row+8]*vp[row+8]);
@@ -105,7 +107,7 @@ class RenderQueue3D {
 				if (casts && solid) casters.push(mesh);
 				if (!inside) {
 					culledCount += count;
-					culled.push(mesh);
+					if (!_secondary) culled.push(mesh);
 				} else if (solid) {
 					visibleCount += count;
 					opaque.push(mesh);

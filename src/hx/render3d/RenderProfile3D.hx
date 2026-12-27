@@ -12,6 +12,10 @@ class RenderProfile3D {
 	public var renderMs:Float = 0;
 	public var queueMs:Float = 0;
 	public var shadowMs:Float = 0;
+	/** 副视图更新与主画面离屏准备，含目标重建。 */
+	public var viewMs:Float = 0;
+	/** 主后处理与视口合成，排除泛光。 */
+	public var postMs:Float = 0;
 	public var mainMs:Float = 0;
 	public var effectsMs:Float = 0;
 	public var stateMs:Float = 0;
@@ -97,7 +101,7 @@ class RenderProfile3D {
 		_pendingUpdate = 0;
 		width = w;
 		height = h;
-		queueMs = shadowMs = mainMs = effectsMs = stateMs = 0;
+		queueMs = shadowMs = viewMs = postMs = mainMs = effectsMs = stateMs = 0;
 		instanceUploadBytes = indexUploadBytes = vertexUploadBytes = textureUploadBytes = 0;
 		createdResources = releasedResources = reuploads = stateQueries = 0;
 		residencyMs = beforeCollectionBytes = 0;
@@ -120,7 +124,7 @@ class RenderProfile3D {
 		residencyMs = beforeCollectionBytes = 0;
 		reuploadTracking = false;
 		gpuMs = gpuFrame = -1;
-		_pendingUpdate = updateMs = renderMs = frameMs = 0;
+		viewMs = postMs = _pendingUpdate = updateMs = renderMs = frameMs = 0;
 		instanceBytes = instanceUploadBytes = indexBytes = indexUploadBytes = vertexBytes = textureBytes = 0;
 		residentVertices = 0;
 		localLights = shadowSize = 0;

@@ -21,7 +21,7 @@ class Mesh3D extends Node3D {
 			throw "LOD 必须与原几何匹配，且不能用于蒙皮或已烘焙网格";
 		if (lod == value) return value;
 		if (instances != null && (lod == null || value == null)) {
-			instances.trackScale(value != null);
+			instances.trackScale(value != null || billboard != null);
 			_instanceVersion = -1;
 		}
 		_lodReady = false;
@@ -43,6 +43,8 @@ class Mesh3D extends Node3D {
 	}
 	public var material(default, set):Material3D;
 	public var color(get, set):Int;
+	@:allow(hx.display3d.BillboardBatch3D) @:noCompletion public var billboard(default, null):BillboardBatch3D;
+	@:allow(hx.display3d.DecalBatch3D) @:noCompletion public var decal(default, null):Bool = false;
 	public var pickable:Bool = true;
 	public var castShadow:Bool = true;
 	@:allow(hx.display3d.InstancedMesh3D) public var instances(default, null):hx.display3d.InstancedMesh3D.InstanceData3D;
@@ -96,6 +98,13 @@ class Mesh3D extends Node3D {
 		if (_boundsVersion != worldVersion || (instances != null && _instanceVersion != instances.transformVersion) || (skinBinding != null && _skinVersion != skinBinding.skin.version)) {
 			if (instances != null) {
 				_bounds.transformFrom(instances.localBounds(geometry.bounds), world);
+				if (billboard != null) {
+					// 面片的锚点包含在静态包围盒内，额外覆盖任意相机朝向和最大风偏移。
+					var m:Array<Float> = world.rawData;
+					var sx:Float = m[0]*m[0] + m[1]*m[1] + m[2]*m[2];
+					var sy:Float = m[4]*m[4] + m[5]*m[5] + m[6]*m[6];
+					_bounds.expand(1.62 * instances.maxScale * Math.sqrt(Math.max(sx, sy)));
+				}
 				_instanceVersion = instances.transformVersion;
 			} else if (skinBinding == null) _bounds.transformFrom(geometry.bounds, world);
 			else {

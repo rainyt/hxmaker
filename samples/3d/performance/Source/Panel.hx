@@ -54,7 +54,7 @@ class Panel {
 		_ms.push("　主后处理与视口合成");
 		rows("timings", _ms);
 		rows("draw", ["主场景 / 阴影","天空 / 粒子 / 泛光","合批节省 / 多纹理批次","网格程序 / 纹理绑定","二维绘制估计","阴影图","索引 / 实例绘制","静态批次","描边提交 / 三角形",
-			"副视图 / 当帧刷新","副视图提交 / 三角形","后处理与视口合成","主画面离屏尺寸","FXAA / 调色 / 景深","视图与后处理 MiB"]);
+			"副视图 / 当帧刷新","副视图提交 / 三角形","后处理与视口合成","主画面离屏尺寸","FXAA / 调色 / 景深","视图与后处理 MiB","面片 / 风动 / 贴花"]);
 		rows("nodes", ["可见 / 剔除网格","层级访问 / 矩阵更新","主场景 / 阴影三角形","GPU / CPU 蒙皮网格","透明网格 / 粒子","深度位 / VAO","驻留顶点","硬件 / 回退实例",
 			"索引检测 / 跳过物件","索引重建 / 更新叶块","降档物件 / 减少三角形","姿态计算 / 复用 / 跳过"]);
 		rows("buffers", ["顶点缓冲 / 纹理数量","顶点缓冲 MiB","纹理含多级贴图 MiB","效果目标 MiB","顶点上传 KiB/帧","纹理上传 KiB/帧","索引 / 实例 KiB","两类上传 B/帧"]);
@@ -178,6 +178,7 @@ class Panel {
 		text("draw12", s.postWidth > 0 ? s.postWidth + " × " + s.postHeight : "直绘");
 		text("draw13", (s.postFxaa ? "开" : "关") + " / " + (s.postColor ? "开" : "关") + " / " + (s.postDepthOfField ? "开" : "关"));
 		text("draw14", mib(s.viewBytes));
+		text("draw15", s.billboardInstances + " / " + s.windInstances + " / " + s.decalInstances);
 		text("path", s.fallbackInstances > 0 ? "逐实例回退" : s.instancedDrawCalls > 0 ? 'GPU 实例 × ${s.hardwareInstances}' :
 			s.staticBatches > 0 ? '静态合批 × ${s.staticBatches}' : s.indexedDrawCalls > 0 ? "索引绘制" : "");
 		text("nodes0", s.visibleMeshes + " / " + s.culledMeshes);

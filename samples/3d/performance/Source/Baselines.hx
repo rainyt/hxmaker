@@ -124,6 +124,10 @@ class Baselines {
 				if (Reflect.hasField(r.runtime, "outlineWarning") && r.runtime.outlineWarning != null)
 					detail += " · 描边降级：" + r.runtime.outlineWarning;
 			}
+			if (c.effects != null && r.runtime.billboardInstances != null) {
+				detail += " · 面片 " + r.runtime.billboardInstances + " · 风动 " + r.runtime.windInstances
+					+ " · 贴花 " + r.runtime.decalInstances + " · 反射视图 " + r.runtime.viewCount;
+			}
 			if (c.views != null && r.runtime.viewCount != null) {
 				detail += " · 副相机 " + r.runtime.viewCount + " 路";
 				if (r.runtime.viewCount > 0) detail += " × " + c.views.width + " px";

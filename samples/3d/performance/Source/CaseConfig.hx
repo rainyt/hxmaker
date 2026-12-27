@@ -5,6 +5,7 @@ typedef CaseConfig = {
 	var kind:String;
 	/** 仅视口实验保存镜头参数。 */
 	var views:SampleViews;
+	var effects:LakeSettings;
 	var spatial:Bool;
 	var lod:Bool;
 	var pose:String;

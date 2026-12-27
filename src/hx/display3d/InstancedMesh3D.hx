@@ -162,6 +162,7 @@ class InstanceData3D {
 
 	/** 只为绑定了几何 LOD 的实例组维护代表尺寸。 */
 	@:allow(hx.display3d.Mesh3D)
+	@:allow(hx.display3d.BillboardBatch3D)
 	private function trackScale(enabled:Bool):Void {
 		_scales = enabled ? [] : null;
 		if (!enabled) return;

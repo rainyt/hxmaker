@@ -59,7 +59,7 @@ class Recorder {
 		"normalRequestedMeshes","normalMappedMeshes","normalTextureReads",
 		"iblGlobalMeshes","iblProbeMeshes","iblAtlasBytes","iblBakeSamples","iblDiffuseReads","iblSpecularReads",
 		"toonMeshes","rimMeshes","vertexColorMeshes","uv1Meshes","lightmapMeshes","lightmapTextureReads","customShadedMeshes","outlineDrawCalls","outlineTriangles",
-		"viewMs","postMs","viewCount","viewUpdates","viewDrawCalls","viewTriangles","postDrawCalls","viewBytes"
+		"viewMs","postMs","viewCount","viewUpdates","viewDrawCalls","viewTriangles","postDrawCalls","viewBytes","billboardInstances","decalInstances","windInstances"
 	];
 
 	public function new() {
@@ -82,6 +82,7 @@ class Recorder {
 		if (s.fallbackInstances > 0) sawFallback = true;
 		if (s.indexedDrawCalls > 0) sawIndex = true;
 		if (s.multiTextureBatches > 0) sawMulti = true;
+		if (world.config.effects != null && (s.customWarning != null || s.extensionWarning != null)) warning = s.customWarning ?? s.extensionWarning;
 		if (s.viewWarning != null || s.effectWarning != null) warning = s.viewWarning ?? s.effectWarning;
 		frames++;
 		seconds += p.frameMs / 1000;
@@ -192,6 +193,9 @@ class Recorder {
 		_totals[i++] += s.viewTriangles;
 		_totals[i++] += s.postDrawCalls;
 		_totals[i++] += s.viewBytes;
+		_totals[i++] += s.billboardInstances;
+		_totals[i++] += s.decalInstances;
+		_totals[i++] += s.windInstances;
 		_created += p.createdResources;
 		_released += p.releasedResources;
 		_reuploads += p.reuploads;

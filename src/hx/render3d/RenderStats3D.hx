@@ -11,6 +11,17 @@ class RenderStats3D {
 	#end
 
 	public var frames(default, null):Int = 0;
+	/** 主画面实际提交的相机面片、贴花及启用风动的面片实例，其中风动为面片的子集。 */
+	public var billboardInstances(default, null):Int = 0;
+	public var decalInstances(default, null):Int = 0;
+	public var windInstances(default, null):Int = 0;
+
+	@:noCompletion public inline function recordScenery(cards:Int, decals:Int, wind:Int):Void {
+		billboardInstances = cards;
+		decalInstances = decals;
+		windInstances = wind;
+	}
+
 	/** 副视图数量、当帧刷新数、几何与天空提交数。三角形包含副视图描边，不含全屏三角形。 */
 	public var viewCount(default, null):Int = 0;
 	public var viewUpdates(default, null):Int = 0;
@@ -298,6 +309,7 @@ class RenderStats3D {
 
 	@:noCompletion public function reset(error:String = null):Void {
 		clearViews();
+		recordScenery(0, 0, 0);
 		#if hxmaker_3d_profile
 		profile.reset();
 		#end

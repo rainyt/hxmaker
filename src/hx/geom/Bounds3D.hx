@@ -30,6 +30,13 @@ class Bounds3D {
 		halfZ = other.halfZ;
 	}
 
+	@:allow(hx.display3d.Mesh3D)
+	private inline function expand(radius:Float):Void {
+		halfX += radius;
+		halfY += radius;
+		halfZ += radius;
+	}
+
 	/** 取线性部分的绝对值变换半长，兼容负缩放以及父子变换产生的剪切。 */
 	@:allow(hx.display3d.Mesh3D)
 	@:allow(hx.animation3d.SkinBinding3D)

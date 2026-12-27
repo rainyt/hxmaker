@@ -42,6 +42,9 @@ class Scene3D {
 		return environment = value;
 	}
 
+	/** 多个面片组共用的风场。为空时不执行风动计算。 */
+	public var wind:hx.effect3d.Wind3D;
+
 	/** 可选的世界空间粒子和拖尾。未绑定时不创建动态缓冲。 */
 	public var particles:hx.effect3d.ParticleSystem3D;
 
@@ -190,6 +193,7 @@ class Scene3D {
 		enabledViews = 0;
 		viewVersion++;
 		postProcess = null;
+		wind = null;
 		particles = null;
 		environment = null;
 		reflectionProbes.resize(0);

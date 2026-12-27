@@ -1,4 +1,4 @@
-# hxmaker 3D 性能实验室 · 5.1～6.4（含体积云、法线/IBL、扩展材质、多相机与后处理）
+# hxmaker 3D 性能实验室 · 5.1～6.5（含多相机、后处理、风场和水面）
 
 HTML5 独立工程，复用 [第三阶段机器人](../direct/Assets/robot.glb)。首次加载只进行实时预览。基线、标准套件和 100 轮资源循环均需在页面手动启动。没有预置的跑分结果。
 
@@ -29,6 +29,7 @@ python3 -m http.server 8766 --bind 127.0.0.1 --directory Export/html5/bin
 | ibl | 摄影棚材质球或镜像与蒙皮，支持独立开关法线、全局 IBL 和局部探针 |
 | toon | 角色展台，支持卡通着色、轮廓、顶点色、烘焙光照与自定义着色 |
 | views | 双副相机与后处理。右侧屏幕拍摄角色，左上角窗口俯视整个展台 |
+| effects | 湖心灯塔，实例化草木与贴花、全局风、动态水面、点击涟漪与平面倒影 |
 | empty | 空三维舞台，保留引擎调度和统计，观察基础开销 |
 
 大档位用于压力观察，建议从小规模逐步提高。长时间采样应保持页面在前台，关闭无关的高负载标签页，固定设备供电、浏览器、缩放和显示器刷新率。
@@ -141,6 +142,22 @@ python3 -m http.server 8766 --bind 127.0.0.1 --directory Export/html5/bin
 选择 `scope=views` 后手动开始采样。10 项均采用同一个静止角色和主镜头，副视图均为 320 × 180。第 1 项为直绘基线，第 2～5 项依次为展台屏幕、俯视窗口、双副相机每帧更新、双副相机每四帧更新。第 6～9 项关闭副相机，分别单独开启 75% 分辨率、FXAA、调色、5 像素景深。第 10 项在原分辨率下启用双副相机、FXAA、调色和景深。
 
 “渲染提交”显示有效副视图数、当帧刷新与绘制次数、合成次数、主目标实际尺寸、实际效果与额外目标显存。降频时看导出报告中的 `means.viewUpdates` 和 `means.viewDrawCalls`，避免用未刷新帧估计整段成本。请求值保存在 `config.views`，实际路径、降级提示保存在 `runtime`，分阶段 CPU 均值为 `means.viewMs`、`means.postMs`。景深不可用时会记录原因。旧场景不添加 6.4 对比签名。
+
+## 6.5 湖心灯塔
+
+[完整预览与九项对照](http://127.0.0.1:8766/?case=effects&scope=effects) · [关闭实时倒影](http://127.0.0.1:8766/?case=effects&reflection=off) · [静水无风](http://127.0.0.1:8766/?case=effects&wind=0&waves=0&ripple=off) · [每四帧更新倒影](http://127.0.0.1:8766/?case=effects&reflectionInterval=4)
+
+拖动镜头观察草叶与花朵朝向，点击湖面触发一圈涟漪。面板的风力、波浪和反射开关保留当前镜头。示例与 API 见 [6.5 接入说明](../../../doc/3d-effects.md)。
+
+| 参数 | 默认值与范围 |
+| --- | --- |
+| `billboard`、`decal` | 植被面片、浮叶贴花，均支持 `on` 或 `off`，默认开 |
+| `wind` | 风力 0～50，默认 32。设为 0 关闭风动 |
+| `water`、`ripple`、`reflection` | 湖面、涟漪和实时倒影，默认开。关闭湖面会同时停用浮叶和倒影 |
+| `waves` | 法线起伏的千分值，0～160，默认 60 |
+| `reflectionInterval` | 480 × 270 镜像副相机每 1、2 或 4 帧刷新，默认每帧 |
+
+`scope=effects` 只预选方案。手动启动后依次采集岸景基准、植被、风动、静水、浮叶、波浪、涟漪、每帧倒影、每四帧倒影。前八项在上项基础上累加，最后一项仅改变倒影刷新频率。报告中的 `config.effects` 保存请求，`means.billboardInstances`、`means.windInstances`、`means.decalInstances` 为主画面实际均值。倒影成本结合 `means.viewMs`、`means.viewUpdates`、`means.viewDrawCalls` 和 `means.viewBytes` 观察。
 
 ## 5.6 画质与设备能力
 

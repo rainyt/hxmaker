@@ -1,5 +1,6 @@
 package;
 
+import haxe.io.Bytes;
 import hx.animation3d.AnimationClip3D;
 import hx.animation3d.AnimationClip3D.AnimationTrack3D;
 import hx.animation3d.AnimationMarker3D;
@@ -24,6 +25,7 @@ import hx.events.Event;
 import hx.geom.Vector3D;
 import hx.geometry3d.Geometry3D;
 import hx.light.Environment3D;
+import hx.material3d.Texture3D;
 
 class GameStage extends Stage {
 	public var input(default, null):ActionInput3D = new ActionInput3D();
@@ -95,12 +97,7 @@ class GameStage extends Stage {
 	}
 
 	private function buildCourse():Void {
-		solid("场地", 26, 0.45, 25, 0, -0.225, 0, 0x344964);
-		// 标线不进入碰撞世界，便于观察平地上的运动和贴墙距离。
-		for (i in -12...13) {
-			mesh(Geometry3D.box(0.019, 0.006, 24), 0x49617b, i, 0.004, 0, _scene.root);
-			mesh(Geometry3D.box(25, 0.006, 0.019), 0x49617b, 0, 0.004, i, _scene.root);
-		}
+		buildFloor();
 		solid("直墙", 0.38, 1.55, 7.8, 2.1, 0.775, 0.0, 0xa16240);
 		solid("横墙", 4.5, 1.55, 0.38, 4.15, 0.775, -3.7, 0xa16240);
 		solid("低台阶", 2.6, 0.21, 1.05, 3.7, 0.105, 5.5, 0xb08351);
@@ -116,6 +113,41 @@ class GameStage extends Stage {
 		_rayPoint.visible = false;
 	}
 
+	private function buildFloor():Void {
+		var width:Float = 26, height:Float = 0.45, depth:Float = 25;
+		var box:Geometry3D = Geometry3D.box(width, height, depth);
+		var vertices:Array<Float> = box.getVertexData();
+		var normals:Array<Float> = box.normals();
+		var uvs:Array<Float> = [];
+		for (i in 0...box.vertexCount) {
+			var offset:Int = i * 4;
+			// 只有朝上的面显示网格，侧面和底面取格子中心的底色。
+			var top:Bool = normals[i * 3 + 1] > 0;
+			uvs.push(top ? vertices[offset] : 0.5);
+			uvs.push(top ? vertices[offset + 2] : 0.5);
+		}
+		var indices:Array<Int> = [for (i in 0...box.elementCount) box.indexAt(i)];
+		var floor:Mesh3D = mesh(new Geometry3D(vertices, uvs, null, normals, indices), 0xffffff, 0, -height * 0.5, 0, _scene.root);
+		var collider:BoxCollider3D = _world.add(new BoxCollider3D(width, height, depth, floor));
+		collider.name = "场地";
+
+		// 网格直接采样在地面上，多级纹理在远处逐渐平均细线。
+		var size:Int = 64;
+		var pixels:Bytes = Bytes.alloc(size * size * 4);
+		for (y in 0...size) {
+			for (x in 0...size) {
+				var offset:Int = (y * size + x) * 4;
+				var line:Bool = x < 2 || y < 2 || x >= size - 2 || y >= size - 2;
+				pixels.set(offset, line ? 0x49 : 0x34);
+				pixels.set(offset + 1, line ? 0x61 : 0x49);
+				pixels.set(offset + 2, line ? 0x7b : 0x64);
+				pixels.set(offset + 3, 0xff);
+			}
+		}
+		var repeat:Int = 10497, trilinear:Int = 9987;
+		floor.material.texture = new Texture3D(size, size, pixels, repeat, repeat, true, trilinear);
+	}
+
 	private function solid(name:String, w:Float, h:Float, d:Float, x:Float, y:Float, z:Float, color:Int):Void {
 		var node:Mesh3D = mesh(Geometry3D.box(w, h, d), color, x, y, z, _scene.root);
 		var collider:BoxCollider3D = _world.add(new BoxCollider3D(w, h, d, node));
@@ -126,13 +158,14 @@ class GameStage extends Stage {
 		var w:Float = width * 0.5, d:Float = depth * 0.5;
 		var points:Array<Float> = [-w, 0, -d, w, 0, -d, -w, 0, d, w, 0, d, -w, height, d, w, height, d];
 		var indices:Array<Int> = [0, 1, 3, 0, 3, 2, 0, 4, 5, 0, 5, 1, 2, 3, 5, 2, 5, 4, 0, 2, 4, 1, 5, 3];
-		// 展开各面以保留坡面、底面与侧面的硬边。
+		// 展开各面以保留硬边，顶点按 x、y、z、亮度四个分量写入。
 		var vertices:Array<Float> = [];
 		for (index in indices) {
 			var start:Int = index * 3;
 			vertices.push(points[start]);
 			vertices.push(points[start + 1]);
 			vertices.push(points[start + 2]);
+			vertices.push(1);
 		}
 		var node:Mesh3D = mesh(new Geometry3D(vertices), color, x, 0, z, _scene.root);
 		var collider:RampCollider3D = _world.add(new RampCollider3D(width, height, depth, node));

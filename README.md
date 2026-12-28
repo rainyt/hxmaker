@@ -5,41 +5,41 @@ The core engine logic is written in Haxe and decoupled from the rendering backen
 
 # Documentation
 - [Documentation Index](doc/index.md)
-- [3D 功能支持](#3d-功能支持)
-- [XML UI 布局编写规范](doc/ui-system.md) — XML UI layout specification
-- [TimelineAnimate 关键帧动画](doc/timeline-animate-design.md) — keyframe timeline animation
+- [3D Support](#3d-support)
+- [XML UI Layout Guide](doc/ui-system.md)
+- [TimelineAnimate](doc/timeline-animate-design.md) — keyframe timeline animation
 - [FinderView](doc/finder-view.md) — Finder-style resource browser
 - [Tree](doc/tree.md) — VSCode explorer style tree view
 - [Scroll and ListView](doc/scroll-and-list.md) — scrolling and list views
 - [Animation](doc/animation.md) — MovieClip, Spine, Particle
 - [Assets](doc/assets.md) — asynchronous resource loading
-- [Spine 资源加载](docs/Spine资源加载.md) — Spine JSON, binary and multi-page atlas loading
-- [ASTC 纹理](docs/ASTC.md) — build-time ASTC compressed textures
-- [Tab 焦点切换](docs/Tab焦点切换.md) — Tab focus navigation
-- [通用右键菜单](docs/通用右键菜单.md) — generic context menu
-- [面包屑导航栏](docs/面包屑导航栏.md) — breadcrumb navigation bar
-- [输入框溢出处理](docs/input-label-overflow.md) — InputLabel overflow handling
+- [Spine Asset Loading](docs/Spine资源加载.md) — Spine JSON, binary and multi-page atlas loading
+- [ASTC Textures](docs/ASTC.md) — build-time ASTC compressed textures
+- [Tab Focus Navigation](docs/Tab焦点切换.md)
+- [Context Menus](docs/通用右键菜单.md)
+- [Breadcrumb Navigation](docs/面包屑导航栏.md)
+- [InputLabel Overflow](docs/input-label-overflow.md)
 
-## 3D 功能支持
+## 3D Support
 
-3D 由 `hxmaker-openfl` 后端提供。项目启用 `hxmaker_3d`，窗口启用 `depth-buffer="true"`，初始化后用 `Hxmaker.setScene3D(scene, camera)` 挂接主场景。默认先绘制 3D 主场景，再绘制 hxmaker 的 2D 界面。 [接入说明](doc/3d-direct.md#接入) · [直绘示例](samples/3d/direct/project.xml)
+The `hxmaker-openfl` backend provides 3D rendering. Enable `hxmaker_3d` in the project, set `depth-buffer="true"` on the window, and call `Hxmaker.setScene3D(scene, camera)` after initialization. By default, hxmaker draws the main 3D scene before its 2D UI. [Setup guide](doc/3d-direct.md#接入) · [Direct rendering sample](samples/3d/direct/project.xml)
 
-| 模块 | 已支持的功能 | 文档 |
+| Module | Supported features | Documentation |
 | --- | --- | --- |
-| 场景、相机与拾取 | `Scene3D` 和 `Node3D` 层级、变换、可见性与按需重绘。支持透视和正交相机、屏幕点拾取与世界射线查询，可返回网格、三角形、实例编号和静态合批部件编号。 | [场景直绘](doc/3d-direct.md) |
-| 几何与批处理 | 基础几何体、自定义索引网格、顶点色和第二套 UV。支持 GPU 实例化及兼容回退、静态合批、蒙皮网格合批、视锥裁剪、可选空间索引和几何 LOD。 | [几何](doc/3d-geometry.md) · [空间索引与 LOD](doc/3d-spatial.md) |
-| 模型与动画 | 自包含 GLB 2.0 加载、模型实例化、几何和纹理共享、节点挂点、GPU 蒙皮及 CPU 回退。支持动作过渡、状态机、时间点事件、动画降频和同步姿态复用。 | [GLB 与蒙皮](doc/3d-model.md) · [动画状态与时间点](doc/3d-character.md#动画时间点) |
-| 材质、光照与阴影 | 金属度／粗糙度 PBR、基础色、法线、遮蔽与自发光贴图，支持透明裁剪和混合、Toon、边缘光、描边、Lightmap 和自定义片元着色。支持方向光、点光、聚光、主光阴影、环境 IBL 和局部反射探针。 | [光照与材质](doc/3d-lighting.md) |
-| 天空、环境与特效 | 渐变、全景、六面和程序化天空，支持双天空混合、日月、星空、近似大气、动态云、体积云和云影。支持距离雾、泛光、粒子、拖尾、面向相机的实例面片、平面贴花、风场和带涟漪及可选镜像反射的水面。 | [天空与环境](doc/3d-lighting.md) · [风场与水面](doc/3d-effects.md) |
-| 多相机与后处理 | 副相机可绘制整个场景或指定子树，输出到 `RenderTexture3D`，用于 3D 材质或屏幕小窗。支持独立分辨率、按需或隔帧刷新，以及主画面的分辨率缩放、FXAA、调色和景深。 | [副相机与后处理](doc/3d-views.md) |
-| 碰撞、角色与输入 | 使用箱体和坡道碰撞代理，支持分层射线、球体和胶囊重叠与扫掠、地面查询和触发器筛选。运动学角色支持墙滑、坡面、台阶和跳跃。提供环绕相机、跟随相机、键盘绑定与触控或手柄动作输入转发。 | [角色控制](doc/3d-character.md) |
-| 导航与寻路 | 规则网格和三维路点图、A* 路径查询、通行开关和路径失效检测。导航代理可驱动角色跟随路径，支持暂停、恢复和障碍变化后重算。 | [三维导航](doc/3d-navigation.md) |
-| 场景、预制体与地形 | 场景和 Prefab 可保存为 JSON、加载并多次实例化，支持稳定节点 ID、共享几何和纹理、外部 GLB 引用。提供分块高度场、局部编辑、地面高度查询及 Blender 场景和 Prefab 导出工具。 | [场景与工具链](doc/3d-scene.md) |
-| 画质与性能 | 设备能力探测、手动和自动画质档、效果降级、GPU 资源驻留与显存软预算。性能实验室可采集绘制次数、顶点、索引、实例、上传、显存估算与帧耗时。 | [画质](doc/3d-quality.md) · [显存驻留](doc/3d-residency.md) · [性能实验室](samples/3d/performance/README.md) |
+| Scenes, cameras, and picking | `Scene3D` and `Node3D` provide hierarchies, transforms, visibility, and on-demand rendering. Perspective and orthographic cameras support screen picking and world-space ray queries. Hits can identify the mesh, triangle, instance, or static batch part. | [Direct rendering](doc/3d-direct.md) |
+| Geometry and batching | Primitives, custom indexed meshes, vertex colors, and a second UV set. Supports GPU instancing with a fallback, static and skinned mesh batching, frustum culling, optional spatial indexing, and geometry LOD. | [Geometry](doc/3d-geometry.md) · [Spatial indexing and LOD](doc/3d-spatial.md) |
+| Models and animation | Self-contained GLB 2.0 loading, model instantiation, shared geometry and textures, node attachments, and GPU skinning with a CPU fallback. Supports crossfades, state machines, animation marker events, reduced pose sampling rates, and synchronized pose sharing. | [GLB and skinning](doc/3d-model.md) · [Animation states and markers](doc/3d-character.md#动画时间点) |
+| Materials, lighting, and shadows | Metallic-roughness PBR with base color, normal, occlusion, and emissive maps. Supports alpha masking and blending, toon shading, rim lighting, outlines, lightmaps, and custom fragment shaders. Lighting includes directional, point, and spot lights, main light shadows, environment IBL, and local reflection probes. | [Lighting and materials](doc/3d-lighting.md) |
+| Sky, environment, and effects | Gradient, panoramic, cubemap, and procedural skies with sky blending, sun and moon, stars, approximate atmospheric scattering, dynamic and volumetric clouds, and cloud shadows. Includes distance fog, bloom, particles, trails, instanced billboards, planar decals, wind fields, and water with ripples and optional mirrored reflections. | [Sky and environment](doc/3d-lighting.md) · [Wind and water](doc/3d-effects.md) |
+| Multiple cameras and post-processing | Secondary cameras render the scene or a selected subtree to a `RenderTexture3D` for use in 3D materials or on-screen insets. Each view can set its own resolution and update interval or refresh on demand. The main view supports resolution scaling, FXAA, color grading, and depth of field. | [Secondary views and post-processing](doc/3d-views.md) |
+| Collision, characters, and input | Box and ramp colliders support layer-filtered raycasts, sphere and capsule overlaps and sweeps, ground queries, and trigger filtering. Kinematic characters can slide along walls, traverse slopes and steps, and jump. Includes orbit and follow cameras, keyboard bindings, and an action API for forwarding touch or gamepad input. | [Character controls](doc/3d-character.md) |
+| Navigation and pathfinding | Regular grids and 3D waypoint graphs support A* search, passability changes, and path invalidation. Navigation agents can drive characters along paths, pause and resume movement, and replan when obstacles change. | [3D navigation](doc/3d-navigation.md) |
+| Scenes, prefabs, and terrain | Save, load, and instantiate scenes and prefabs from JSON with stable node IDs, shared geometry and textures, and external GLB references. Includes chunked heightfields, localized terrain edits, height queries, and Blender export tools for scenes and prefabs. | [Scenes and asset tools](doc/3d-scene.md) |
+| Quality and performance | Device capability detection, manual and automatic quality tiers, effect fallbacks, GPU resource residency, and a soft GPU memory budget. The performance lab records draw calls, vertices, indices, instances, uploads, estimated GPU memory, and frame timings. | [Quality settings](doc/3d-quality.md) · [GPU residency](doc/3d-residency.md) · [Performance lab](samples/3d/performance/README.md) |
 
-- GLB 动画支持 `STEP` 和 `LINEAR` 插值。形变目标、稀疏访问器和压缩网格尚未纳入导入范围。 [GLB 导入范围](doc/3d-model.md#本阶段范围)
-- 分块地形支持高度查询和区块重建。角色碰撞代理与导航通行数据由项目配置。 [地形](doc/3d-scene.md#地形与网格区块) · [碰撞](doc/3d-character.md) · [导航](doc/3d-navigation.md)
-- 桌面 WebGL 已有分模块验收记录。移动端、小游戏、上下文恢复、跨区性能和 zygameui 混合渲染仍需在目标设备或宿主项目中验证。 [验收记录与后续任务](doc/3d-roadmap.md)
+- GLB animation supports `STEP` and `LINEAR` interpolation. Morph targets, sparse accessors, and compressed meshes remain outside the supported import features. [GLB import scope](doc/3d-model.md#本阶段范围)
+- Chunked terrain supports height queries and chunk rebuilding. Projects configure character colliders and navigation passability data. [Terrain](doc/3d-scene.md#地形与网格区块) · [Collision](doc/3d-character.md) · [Navigation](doc/3d-navigation.md)
+- The roadmap records desktop WebGL verification by module. Mobile devices, mini-game runtimes, context recovery, performance when moving between regions, and rendering with zygameui still need verification on the target devices or in the host project. [Verification and roadmap](doc/3d-roadmap.md)
 
 # Stats
 At present, the game engine is still under development and cannot be fully put into use.
@@ -123,19 +123,19 @@ All common display objects (see the list below) using `BlendMode.NORMAL` or `Ble
 | hx.ui.UIAnimate / UIAnimateGroup | UI transition animations from XML |
 
 # UI System
-- XML-driven UI: `hx.macro.UIBuilder`, `hx.ui.UIManager`, `hx.ui.UIAssets` and `UIMoudle` build interfaces with compile-time type-safe bindings, styles, and temporary styles. See [XML UI 布局编写规范](doc/ui-system.md).
+- XML-driven UI: `hx.macro.UIBuilder`, `hx.ui.UIManager`, `hx.ui.UIAssets` and `UIMoudle` build interfaces with compile-time type-safe bindings, styles, and temporary styles. See [XML UI Layout Guide](doc/ui-system.md).
 - Components: `Button`, `Scroll` (iOS-like elastic scrolling, `vScrollBar` / `hScrollBar`, `autoVisible`, mouse wheel), `ListView` (virtual list, right-click selection, `selectedIndex` / `selectedItem`), `Tree` (VSCode explorer style, virtual list, Shift+Ctrl multi-select), `FinderView`, `BreadcrumbBar`, `ContextMenu` (with `ContextMenuContext`, events OPENING/OPENED/CLOSED), `Splitter` / `SplitterBox`, `Stack`, `FlowBox`, `InputLabel`, `ImageLoader`, `TimelineAnimate`.
-- Context menu usage: set `display.contextMenu = menu`, or call `menu.show(owner, stageX, stageY, target)`. See [通用右键菜单](docs/通用右键菜单.md).
-- Breadcrumb bar: set `items:Array<BreadcrumbItem>` and listen to `BreadcrumbBar.NAVIGATE`. See [面包屑导航栏](docs/面包屑导航栏.md).
+- Context menu usage: set `display.contextMenu = menu`, or call `menu.show(owner, stageX, stageY, target)`. See [Context Menus](docs/通用右键菜单.md).
+- Breadcrumb bar: set `items:Array<BreadcrumbItem>` and listen to `BreadcrumbBar.NAVIGATE`. See [Breadcrumb Navigation](docs/面包屑导航栏.md).
 
 # Input and Focus
-- `InputLabel`: placeholder, password mode (`displayAsPassword`), centered text, single-line/multi-line overflow with internal `maskRect` scrolling (see [输入框溢出处理](docs/input-label-overflow.md)).
-- Tab focus switching: display objects implementing `hx.display.ITabFocusable` (`tabEnabled`, `tabIndex`, `focus()`) participate in stage Tab / Shift+Tab navigation. `InputLabel` enables it by default; `Stage.tabFocusFallback` toggles fallback to first/last candidate. See [Tab 焦点切换](docs/Tab焦点切换.md).
+- `InputLabel`: placeholder, password mode (`displayAsPassword`), centered text, single-line/multi-line overflow with internal `maskRect` scrolling (see [InputLabel Overflow](docs/input-label-overflow.md)).
+- Tab focus switching: display objects implementing `hx.display.ITabFocusable` (`tabEnabled`, `tabIndex`, `focus()`) participate in stage Tab / Shift+Tab navigation. `InputLabel` enables this by default. `Stage.tabFocusFallback` controls whether focus falls back to the first or last candidate. See [Tab Focus Navigation](docs/Tab焦点切换.md).
 
 # Compressed Textures (ASTC)
 - Build-time ASTC encoding via `hx.marco.ASTCMarco.build("Assets", "assets", options)` with `hx-astcenc` and `--define hx_astcenc`. Supports `block`, `quality`, `alphaPremultiply`, optional `zlib` lossless compression, caching and `verifyHashes`.
 - CLI support: `haxelib run hxmaker build openfl <targets...>` and `haxelib run hxmaker prepare openfl <targets...>`.
-- Runtime `Assets` loads `.astc` resources transparently without code changes. See [ASTC 纹理](docs/ASTC.md).
+- Runtime `Assets` loads `.astc` resources transparently without code changes. See [ASTC Textures](docs/ASTC.md).
 
 # Audio
 - `hx.utils.SoundManager`: BGM / sound effect management (`isMusic`), `SoundTransform`, async URL playback, loop channel tracking, and start volume/pan passed to the backend before playback starts.
@@ -186,4 +186,4 @@ haxelib run hxmaker prepare openfl <targets...>
 
 ---
 
-[中文版本](README_CN.md)
+[Chinese Version](README_CN.md)

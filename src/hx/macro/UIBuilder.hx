@@ -14,6 +14,12 @@ import haxe.macro.Expr.Field;
 
 #if macro
 class UIBuilder {
+	/** 可选的编译期布局路径映射，宏生成的运行时资源路径仍使用注解参数。 */
+	public static var resolveLayoutFile:Null<String->String>;
+
+	/** 分别传入作者字段和原生布局字段，供集成层接入页面启动逻辑。 */
+	public static var extendFields:Null<(ClassType, String, Array<Field>, Array<Field>)->Array<Field>>;
+
 	/**
 	 * 模块组件
 	 */
@@ -41,9 +47,10 @@ class UIBuilder {
 		// 绑定继承类
 		var localClass = Context.getLocalClass().get();
 		localClass.meta.add(":keep", [], Context.currentPos());
-		var fileds = Context.getBuildFields();
+		var authoredFields:Array<Field> = Context.getBuildFields();
+		var fields:Array<Field> = [];
 		// 将在该布局中新增ids的字段，以便访问
-		fileds.push({
+		fields.push({
 			name: "ids",
 			kind: FVar(macro :Map<String, Dynamic>, macro new Map()),
 			meta: [
@@ -55,7 +62,7 @@ class UIBuilder {
 			pos: Context.currentPos()
 		});
 		// 追加一个__ui_id__属性，记录path
-		fileds.push({
+		fields.push({
 			name: "__ui_id__",
 			kind: FVar(macro :String, macro $v{path}),
 			meta: [
@@ -67,7 +74,7 @@ class UIBuilder {
 			pos: Context.currentPos(),
 		});
 		// 新增一个通过ids访问控件的函数
-		fileds.push({
+		fields.push({
 			name: "setUIAssetsPath",
 			kind: FFun({
 				args: [
@@ -83,7 +90,7 @@ class UIBuilder {
 			pos: Context.currentPos(),
 		});
 		// 新增一个通过ids访问控件的函数
-		fileds.push({
+		fields.push({
 			name: "getChildById",
 			kind: FFun({
 				args: [
@@ -98,10 +105,12 @@ class UIBuilder {
 			}),
 			pos: Context.currentPos(),
 		});
-		var xml:Xml = Xml.parse(File.getContent(getPath(path)));
-		var array = parseXmlFields(xml);
-		fileds = fileds.concat(array);
-		return fileds;
+		var layoutFile:String = resolveLayoutFile == null ? path : resolveLayoutFile(path);
+		layoutFile = getPath(layoutFile);
+		var xml:Xml = Xml.parse(File.getContent(layoutFile));
+		Context.registerModuleDependency(localClass.module, FileSystem.fullPath(layoutFile));
+		var layoutFields:Array<Field> = fields.concat(parseXmlFields(xml));
+		return extendFields == null ? authoredFields.concat(layoutFields) : extendFields(localClass, path, authoredFields, layoutFields);
 	}
 
 	private static function getPath(path:String):String {

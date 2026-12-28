@@ -12,6 +12,7 @@ class TerrainCollider3D extends Collider3D {
 	public var terrain(default, null):Terrain3D;
 
 	private var _matrix:Matrix3D = new Matrix3D();
+	@:allow(hx.navigation3d.NavTerrain3D)
 	private var _origin:Vector3D = new Vector3D();
 	private var _bounds:Bounds3D;
 	private var _ranges:Array<Float>;
@@ -81,6 +82,14 @@ class TerrainCollider3D extends Collider3D {
 		return _query.hit(this, length);
 	}
 
+	/** 导航按批读取同一版地形。复用扫掠工作区，不为每格创建命中快照。 */
+	@:allow(hx.navigation3d.NavTerrain3D)
+	private function supportHeight(center:Vector3D, down:Vector3D, radius:Float, height:Float, skin:Float, minNormalY:Float):Float {
+		_query.begin(center, down, 1, radius, height, skin, -down.y);
+		_query.scan(terrain, 0, radius + skin);
+		return _query.supportHeight(center.y - height * 0.5, minNormalY);
+	}
+
 	override public function dispose():Void {
 		if (isDisposed) return;
 		super.dispose();
@@ -138,6 +147,11 @@ private class TerrainQuery3D {
 
 	public function sample():CollisionSample3D {
 		return {point: _point.add(origin), normal: _normal.clone(), surfaceNormal: _surface.clone(), separation: separation};
+	}
+
+	public inline function supportHeight(startY:Float, minNormalY:Float):Float {
+		return _found && !_conservative && _normal.y > 1e-8 && _surface.y >= minNormalY
+			? startY + _delta.y * _limit : Math.NaN;
 	}
 
 	/** 从水平投影所在格取得距离上界，其他更近的表面必在此水平半径内。 */

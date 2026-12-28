@@ -37,7 +37,7 @@ class GameStage extends Stage {
 	private var _file:InputElement;
 	private var _reader:FileReader;
 	private var _tool:String = "raise";
-	private var _tools:Array<String> = ["raise", "lower", "place"];
+	private var _tools:Array<String> = ["raise", "lower", "place", "navigate", "barrier", "moveBarrier"];
 	private var _assets:Assets;
 	private var _model:ModelAsset;
 	private var _walker:HighlandWalker;
@@ -58,6 +58,19 @@ class GameStage extends Stage {
 			_walkButton.blur();
 			if (_walker != null) stopWalk();
 			else startWalk();
+		};
+		element("gate").onclick = function(_:MouseEvent):Void {
+			if (_walker != null) status(_walker.toggleGate());
+		};
+		element("clearBarriers").onclick = function(_:MouseEvent):Void {
+			if (_walker == null) return;
+			_walker.clearBarriers();
+			status("路障已清空。");
+		};
+		element("stopRoute").onclick = function(_:MouseEvent):Void {
+			if (_walker == null) return;
+			_walker.stopRoute();
+			status("已取消导航目标。");
 		};
 		element("reset").onclick = function(_:MouseEvent):Void reset();
 		element("reload").onclick = function(_:MouseEvent):Void {
@@ -80,18 +93,18 @@ class GameStage extends Stage {
 	private inline function element(id:String):DOMElement return Browser.document.getElementById(id);
 	private function status(text:String):Void element("status").textContent = text;
 
-	/** 角色只用于预览。临时摘下运动根，避免把外部 GLB 引用写入自包含场景。 */
+	/** 临时摘下整个预览子树，场景文件不保存试走角色、寻路标记和临时路障。 */
 	private function capture():SceneAsset3D {
 		if (_walker == null) return _live.capture();
-		_live.root.removeChild(_walker.actor);
+		_live.root.removeChild(_walker.preview);
 		var asset:SceneAsset3D;
 		try {
 			asset = _live.capture();
 		} catch (error:Dynamic) {
-			_live.root.addChild(_walker.actor);
+			_live.root.addChild(_walker.preview);
 			throw error;
 		}
-		_live.root.addChild(_walker.actor);
+		_live.root.addChild(_walker.preview);
 		return asset;
 	}
 
@@ -140,7 +153,8 @@ class GameStage extends Stage {
 			_walker = new HighlandWalker(_live.scene, _camera, _terrain, _model);
 			_walkButton.setAttribute("aria-pressed", "true");
 			_walkButton.textContent = "结束试走";
-			status("可在机器人脚下抬高或降低地面，观察角色贴地与落地。");
+			choose("navigate");
+			status("点击地面自动前往，或切换到布置路障、抬高和降低工具。");
 		} catch (error:Dynamic) status(Std.string(error));
 	}
 
@@ -149,6 +163,7 @@ class GameStage extends Stage {
 		if (_walker == null) return;
 		_walker.dispose();
 		_walker = null;
+		if (navigationTool()) choose("raise");
 		_walkButton.setAttribute("aria-pressed", "false");
 		_walkButton.textContent = "角色试走";
 		status("已结束试走。");
@@ -163,9 +178,14 @@ class GameStage extends Stage {
 		element(id).onclick = function(_:MouseEvent):Void choose(id);
 	}
 
+	private inline function navigationTool():Bool return _tool == "navigate" || _tool == "barrier" || _tool == "moveBarrier";
+
 	private function choose(id:String):Void {
 		_tool = id;
 		for (key in _tools) element(key).setAttribute("aria-pressed", key == id ? "true" : "false");
+		if (id == "barrier") status("点击地面放置红色路障，点击已有路障将其移除。");
+		if (id == "moveBarrier") status("点击新位置，移动最近放置的路障。");
+		if (id == "navigate") status("点击地面设置目标，使用方向键或跳跃可接管移动。");
 	}
 
 	private function reset():Void {
@@ -266,6 +286,10 @@ class GameStage extends Stage {
 		var rect:js.html.DOMRect = _surface.getBoundingClientRect();
 		var x:Float = (event.clientX - rect.left) * stageWidth / rect.width;
 		var y:Float = (event.clientY - rect.top) * stageHeight / rect.height;
+		if (_walker != null && navigationTool()) {
+			status(_walker.navigate(_camera.screenRay(x, y, stageWidth, stageHeight), _tool));
+			return;
+		}
 		var hit:PickResult3D = _live.scene.pick(_camera, x, y, stageWidth, stageHeight);
 		if (hit == null || (_terrain != null && (hit.mesh.parent != _terrain || !(hit.mesh is MeshChunk3D)))) {
 			status(_terrain == null ? "请点击模型表面。" : "请点击地形表面。");
@@ -372,7 +396,7 @@ class GameStage extends Stage {
 		if (_reader != null) _reader.abort();
 		_file.onchange = null;
 		for (id in _tools) element(id).onclick = null;
-		for (id in ["reset", "reload", "save", "template", "walk"]) element(id).onclick = null;
+		for (id in ["reset", "reload", "save", "template", "walk", "gate", "clearBarriers", "stopRoute"]) element(id).onclick = null;
 		disposeScene();
 		if (_assets != null) _assets.clean();
 		_model = null;

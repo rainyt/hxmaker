@@ -8,6 +8,7 @@ import hx.geom.Vector3D;
 class CollisionWorld3D {
 	public var isDisposed(default, null):Bool = false;
 	public var colliders(get, never):Array<Collider3D>;
+	@:allow(hx.navigation3d.NavTerrain3D)
 	private var _entries:Array<Collider3D> = [];
 
 	public function new() {}

@@ -99,6 +99,7 @@ class CharacterController3D {
 		validate();
 	}
 
+	@:allow(hx.navigation3d.NavTerrain3D)
 	private function validate():Void {
 		if (isDisposed || world == null || world.isDisposed || node == null)
 			throw "角色控制器已经失效";

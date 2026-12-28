@@ -7,6 +7,7 @@ import hx.light.Environment3D;
 import hx.material3d.Material3D;
 import hx.scene3d.Prefab3D;
 import hx.scene3d.SceneAsset3D;
+import hx.scene3d.SceneInteraction3D;
 
 /** 示例只提供编辑素材，场景格式中没有树木、房屋或交互规则。 */
 class Highland {
@@ -24,6 +25,7 @@ class Highland {
 	public static function pine():Prefab3D {
 		var root:Node3D = new Node3D();
 		root.name = "松树";
+		SceneInteraction3D.box(root, "树干", new Vector3D(0.26, 1.5, 0.26), new Vector3D(0, 0.55, 0));
 		block(root, 0x835843, 0, 0.31, 0, 0.17, 0.62, 0.17);
 		var vertices:Array<Float> = [];
 		for (i in 0...8) {
@@ -75,6 +77,7 @@ class Highland {
 		var terrain:Terrain3D = new Terrain3D(64, 48, 0.25, 8, heights, new Material3D(0x8eb774));
 		terrain.name = "高地";
 		terrain.setPosition(-8, 0, -6);
+		SceneInteraction3D.terrain(terrain, "地面");
 		scene.addChild(terrain);
 		block(scene.root, 0x946e51, 0, -0.30, 0, 16, 0.58, 12);
 		block(scene.root, 0x455362, 0, -0.68, 0, 16.08, 0.24, 12.08);
@@ -85,6 +88,7 @@ class Highland {
 			var x:Float = 1 + (i * 3.41) % 14;
 			var z:Float = 1 + (i * 6.17) % 10;
 			if (x > 5 && x < 12 && z > 3 && z < 8.5) continue;
+			if (Math.abs(x - 8) < 1 && Math.abs(z - 9.3) < 1) continue;
 			var anchor:Node3D = grove.addChild(new Node3D());
 			tree.instantiate(anchor);
 			var scale:Float = 0.62 + (i * 0.37) % 0.62;
@@ -95,6 +99,9 @@ class Highland {
 		lodge.name = "山屋";
 		lodge.setPosition(8, terrain.heightAt(8, 5), 5);
 		terrain.addChild(lodge);
+		SceneInteraction3D.box(lodge, "山屋", new Vector3D(3.5, 2.65, 2.45), new Vector3D(0, 0.92, 0));
+		SceneInteraction3D.box(lodge, "山屋门前", new Vector3D(1.65, 2.6, 1.45), new Vector3D(0, 0.7, 2.15), true);
+		SceneInteraction3D.marker(lodge, "山屋入口", new Vector3D(0, 0, 2.15));
 		block(lodge, 0x985b3c, 0, 0.05, 0, 3.5, 0.48, 2.45);
 		block(lodge, 0xffdaa1, 0, 0.92, 0, 3.12, 1.38, 2.15);
 		var gable:Geometry3D = new Geometry3D([0., 0., -1.075, 1., 0., 0.79, 0., 1., 0., 0., 1.075, 1.]);

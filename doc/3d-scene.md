@@ -101,7 +101,7 @@ haxelib run openfl build html5
 python3 -m http.server 8769 --bind 127.0.0.1 --directory Export/html5/bin
 ```
 
-打开[场景页面](http://127.0.0.1:8769/)，点击「角色试走」。默认工具为[点击寻路](3d-navigation.md#92-地形导航与动态障碍)，也可直接使用键盘或方向按钮手动移动。GLB 机器人与地形及临时路障碰撞，松树和山屋仍为展示物件。
+打开[场景页面](http://127.0.0.1:8769/)，点击「角色试走」。默认工具为[点击寻路](3d-navigation.md#92-地形导航与动态障碍)，也可直接使用键盘或方向按钮手动移动。GLB 机器人与地形、临时路障及已启用的树干和山屋碰撞。交互开关、门前触发区和标记导航见 [9.3 场景交互配置](3d-interactions.md)。
 
 | 操作 | 预期结果 |
 | --- | --- |
@@ -133,6 +133,7 @@ blender -b pine.blend --python-exit-code 1 -P tools/blender/export_scene.py -- a
 | --- | --- |
 | `nodes` | 单根层级，含节点类型、父节点 ID、名称、局部变换、可见性与资源引用 |
 | `bindings` | 被引用的模型挂点、模型网格和地形区块使用所属节点 ID 与内部索引定位，加载时复用生成的节点 |
+| `interactions` | [可选的场景交互配置](3d-interactions.md)，通过节点 ID 绑定碰撞、触发区域和导航标记 |
 | `geometries` / `lods` | 顶点按 x、y、z、亮度四项排列，另存索引、法线、UV、UV1、切线、顶点色与细节层级 |
 | `materials` / `textures` | 材质参数和贴图索引。普通纹理保存 Base64 RGBA8 与采样参数，渲染纹理保存尺寸 |
 | `camera` / `views` | 主相机 ID，副视图的相机、子树、渲染目标、窗口和刷新设置 |

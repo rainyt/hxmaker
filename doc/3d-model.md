@@ -80,7 +80,11 @@ GPU 绘制使用静态顶点缓冲，CPU 回退使用独立的动态缓冲，姿
 
 ## 本阶段范围
 
-支持自包含的 GLB 2.0 三角形模型、单个 BIN、内嵌 PNG/JPEG、基础色、第一套 UV、OPAQUE/MASK/BLEND、节点变换、逆绑定矩阵以及 LINEAR/STEP 骨骼动画。非二次幂纹理按兼容路径限制到边缘并关闭多级采样。默认按双面绘制，无光照时明暗由局部法线生成。PBR 和动态光源见[第四阶段](3d-lighting.md)。外部 URI、稀疏访问器、压缩网格、形变目标、CUBICSPLINE 和第二套 UV 不在本阶段范围内。
+当前支持自包含的 GLB 2.0 三角形模型、单个 BIN、内嵌 PNG/JPEG、OPAQUE/MASK/BLEND、节点变换、逆绑定矩阵以及 LINEAR/STEP 骨骼动画。非二次幂纹理按兼容路径限制到边缘并关闭多级采样。默认按双面绘制，无光照时明暗由局部法线生成。
+
+- `assets.loadModel(path)` 默认解码基础色贴图。使用 `assets.loadModel(path, true)` 可额外解码金属度与粗糙度、法线、环境遮蔽和自发光贴图，详见[光照与材质](3d-lighting.md)。
+- [GLB 解析器](../src/hx/formats/gltf/GlbParser.hx)和[模型资产](../src/hx/assets/ModelAsset.hx)已保留 `COLOR_0` 和第二套 UV（`TEXCOORD_1`）。可在引擎材质中显式使用顶点色或为 Lightmap 选择 UV1。GLB 内置材质贴图仍只接受 `texCoord = 0`，指定其他坐标集或纹理坐标扩展会在解析时报错。
+- 暂不支持外部 URI、稀疏访问器、压缩网格、形变目标和 CUBICSPLINE 插值。
 
 ## 手动验收
 

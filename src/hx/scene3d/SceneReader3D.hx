@@ -89,6 +89,13 @@ class SceneReader3D {
 				}
 			}
 			if (_result.scene != null) configureScene(data);
+			if (data.interactions != null) {
+				_result._interactions = [];
+				for (record in Fields.list(data.interactions)) {
+					if (record == null) throw "场景交互记录不能为空";
+					_result._interactions.push(SceneInteraction3D.read(resolve(record.node), record));
+				}
+			}
 			return _result;
 		} catch (error:Dynamic) {
 			_result.dispose();

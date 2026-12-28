@@ -9,6 +9,8 @@ class Node3D {
 	public var parent(default, null):Node3D;
 	public var name:String = "";
 	private var _base:Matrix3D;
+	// 仅配置了场景交互的节点分配列表，不参与变换和渲染遍历。
+	private var _interactions:Array<hx.scene3d.SceneInteraction3D>;
 
 	/** 导入姿态保留四元数精度，节点自身的变换作为局部附加偏移。 */
 	@:allow(hx.display3d.Model3D)

@@ -23,9 +23,15 @@ class Prefab3D {
 
 	public function toJson(pretty:Bool = false):String return _asset.toJson(pretty);
 
-	public function instantiate(parent:Node3D = null):SceneInstance3D {
+	public function instantiate(parent:Node3D = null, world:hx.collision3d.CollisionWorld3D = null):SceneInstance3D {
 		var instance:SceneInstance3D = _asset.instantiate();
-		if (parent != null) parent.addChild(instance.root);
+		try {
+			if (parent != null) parent.addChild(instance.root);
+			if (world != null) instance.bindInteractions(world);
+		} catch (error:Dynamic) {
+			instance.dispose();
+			throw error;
+		}
 		return instance;
 	}
 }

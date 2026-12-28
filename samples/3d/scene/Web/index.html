@@ -14,7 +14,7 @@ header,.tools,.row,footer{display:flex;align-items:center;gap:10px;flex-wrap:wra
 header{justify-content:space-between;margin-bottom:20px}
 h1{font-size:clamp(23px,3vw,32px)}
 h2{font-size:16px;margin-bottom:14px}
-button,.file{font:inherit;font-size:14px;font-weight:550;border-radius:7px;padding:10px 15px;color:inherit;cursor:pointer;background:#243a50;border:1px solid #425b74}
+button,.file,select{font:inherit;font-size:14px;font-weight:550;border-radius:7px;padding:10px 15px;color:inherit;cursor:pointer;background:#243a50;border:1px solid #425b74}
 button:hover:enabled,.file:hover{background:#33526d}
 button:focus-visible,.file:focus-within{outline:2px solid var(--accent)}
 button:disabled{opacity:.45;cursor:default}
@@ -32,6 +32,11 @@ button[aria-pressed=true]:hover:enabled,#reload:hover{background:#a2f2d7}
 #walkPanel .row{justify-content:space-between;margin-top:9px}
 #routeTools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 #routeTools button{padding:8px 11px}
+#markers{max-width:220px}
+#configList{width:100%;margin:12px 0 8px}
+#configEnabled{accent-color:var(--accent)}
+#configInfo{margin-top:5px}
+#triggerState{color:#75e4c5}
 #routeState{font-size:14px;color:#f6d78e;font-variant-numeric:tabular-nums}
 #walkState{color:var(--accent);font-variant-numeric:tabular-nums}
 #pad{display:flex;gap:6px;flex-wrap:wrap}
@@ -61,14 +66,15 @@ dd{font-weight:600;font-variant-numeric:tabular-nums}
 </header>
 <div class="layout">
 <div class="view">
-<div class="tools"><button id="raise">抬高</button><button id="lower">降低</button><button id="place">放置预制体</button><button id="walk" aria-pressed="false" aria-controls="walkPanel">角色试走</button><button id="reset">还原示例</button></div>
+<div class="tools"><button id="raise">抬高</button><button id="lower">降低</button><button id="place">放置预制体</button><button id="removePrefab">移除预制体</button><button id="walk" aria-pressed="false" aria-controls="walkPanel">角色试走</button><button id="reset">还原示例</button></div>
 <div id="surface"><div id="stage"></div></div>
 <div id="walkPanel" hidden>
 <div id="routeTools">
 <button id="navigate">点击寻路</button><button id="barrier">布置路障</button><button id="moveBarrier">移动路障</button>
 <button id="gate">封路 / 开放</button><button id="clearBarriers">清空路障</button><button id="stopRoute">停止寻路</button>
 </div>
-<p>青点标出路径，金球标出目标。WASD 或方向键接管移动，空格跳跃，R 复位。树木和山屋仅作展示。</p>
+<p>青点标出路径，金球标出目标。WASD 或方向键接管移动，空格跳跃，R 复位。</p>
+<div class="row"><label>导航标记 <select id="markers"></select></label><button id="goMarker">前往标记</button><span id="triggerState" role="status"></span></div>
 <div class="row"><span id="routeState"></span></div>
 <div class="row"><strong id="walkState"></strong>
 <div id="pad">
@@ -85,8 +91,12 @@ dd{font-weight:600;font-variant-numeric:tabular-nums}
 <div><dt>地形区块</dt><dd id="chunks">—</dd></div>
 <div><dt>本次重建</dt><dd id="rebuilt">—</dd></div>
 <div><dt>已放置的实例</dt><dd id="copies">—</dd></div>
+<div><dt>交互配置</dt><dd id="interactions">—</dd></div>
 <div><dt>载入时的几何资源</dt><dd id="geometry">—</dd></div>
 </dl>
+<select id="configList" aria-label="选择交互配置"></select>
+<label><input type="checkbox" id="configEnabled"> 启用此项交互</label>
+<p id="configInfo"></p>
 </section>
 <section>
 <h2>序列化</h2>

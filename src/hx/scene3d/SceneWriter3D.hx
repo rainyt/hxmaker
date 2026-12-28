@@ -112,13 +112,25 @@ class SceneWriter3D {
 		if (!_included.exists(node)) {
 			_included.set(node, true);
 			_bindings.push({id: id, owner: owner, kind: kind, index: index});
+			writeInteractions(node, id);
 		}
 		return id;
+	}
+
+	private function writeInteractions(node:Node3D, id:String):Void {
+		if (node._interactions == null) return;
+		var records:Array<Dynamic> = _asset._data.interactions;
+		if (records == null) {
+			records = [];
+			_asset._data.interactions = records;
+		}
+		for (item in node._interactions) records.push(item.write(id));
 	}
 
 	private function collect(node:Node3D, parent:String):Void {
 		var id:String = nodeId(node);
 		_included.set(node, true);
+		writeInteractions(node, id);
 		var record:Dynamic = {id: id, parent: parent, name: node.name};
 		_nodes.push(node);
 		_records.push(record);
@@ -134,7 +146,7 @@ class SceneWriter3D {
 			}
 			for (index in model._order) {
 				var socketNode:Node3D = model._nodes[index];
-				if (_ids.exists(socketNode)) bindGenerated(socketNode, id, "socket", index);
+				if (_ids.exists(socketNode) || socketNode._interactions != null) bindGenerated(socketNode, id, "socket", index);
 				for (i in 0...socketNode.numChildren) {
 					var child:Node3D = socketNode.getChildAt(i);
 					if (!internal.exists(child)) collect(child, bindGenerated(socketNode, id, "socket", index));
@@ -142,7 +154,7 @@ class SceneWriter3D {
 			}
 			for (index in 0...model.meshes.length) {
 				var part:Mesh3D = model.meshes[index];
-				if (!_ids.exists(part) && part.numChildren == 0) continue;
+				if (!_ids.exists(part) && part.numChildren == 0 && part._interactions == null) continue;
 				var partId:String = bindGenerated(part, id, "part", index);
 				for (i in 0...part.numChildren) collect(part.getChildAt(i), partId);
 			}
@@ -155,7 +167,7 @@ class SceneWriter3D {
 				var terrain:Terrain3D = cast node;
 				if (chunk.column >= 0 && chunk.row >= 0 && chunk.column < terrain.chunkColumns && chunk.row < terrain.chunkRows
 					&& terrain.chunkAt(chunk.column, chunk.row) == child) {
-					if (_ids.exists(chunk) || chunk.numChildren > 0) {
+					if (_ids.exists(chunk) || chunk.numChildren > 0 || chunk._interactions != null) {
 						var chunkId:String = bindGenerated(chunk, id, "chunk", chunk.row * terrain.chunkColumns + chunk.column);
 						for (j in 0...chunk.numChildren) collect(chunk.getChildAt(j), chunkId);
 					}

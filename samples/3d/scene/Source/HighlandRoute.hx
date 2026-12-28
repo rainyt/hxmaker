@@ -63,6 +63,8 @@ class HighlandRoute {
 		if (hit == null) return "请点击高地。";
 		if (hit.collider != _ground) {
 			if (tool != "barrier") return "目标被路障占用，请点击地面。";
+			if (!(hit.collider is BoxCollider3D) || !_barriers.contains(cast hit.collider))
+				return "场景实体不能作为临时路障移除。";
 			var block:BoxCollider3D = cast hit.collider;
 			remove(block);
 			return "已移除路障。";
@@ -84,8 +86,14 @@ class HighlandRoute {
 			if (!add(p.x, p.z, 0.85, 0.85, false)) return "请避开角色和复位点。";
 			return "已放置路障，点击红色路障可移除。";
 		}
+		return moveTo(hit.point);
+	}
+
+	public inline function invalidate():Void _dirty = true;
+
+	public function moveTo(point:Vector3D):String {
 		sync();
-		var goal:NavNode3D = _map.cellAt(hit.point.x, hit.point.z);
+		var goal:NavNode3D = _map.cellAt(point.x, point.z);
 		if (goal == null) return "目标超出地形范围。";
 		if (!agent.setDestination(goal)) return agent.failureReason + "，通路变化后会重试。";
 		return "正在前往金色目标。可以在青色路径上设置路障。";

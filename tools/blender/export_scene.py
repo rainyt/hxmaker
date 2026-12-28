@@ -49,6 +49,70 @@ class Exporter:
         self._image_ids: dict[tuple[int, str, str], int] = {}
         self._lights: list[dict] = []
         self._sun: dict | None = None
+        self._interactions: list[dict] = []
+
+    @staticmethod
+    def _text(obj: Any, key: str, default: str = "") -> str:
+        value: Any = obj.get(key, default)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{obj.name} 的 {key} 必须为非空字符串")
+        return value
+
+    @staticmethod
+    def _switch(obj: Any, key: str, default: bool) -> bool:
+        value: Any = obj.get(key, default)
+        if type(value) not in (int, bool) or value not in (0, 1):
+            raise ValueError(f"{obj.name} 的 {key} 必须是布尔值或 0、1")
+        return bool(value)
+
+    @staticmethod
+    def _xyz(obj: Any, key: str, default: Any) -> list[float]:
+        value: Any = obj.get(key, default)
+        if (isinstance(value, (str, bytes)) or not hasattr(value, "__len__") or len(value) != 3
+                or any(type(v) not in (int, float) or not math.isfinite(v) for v in value)):
+            raise ValueError(f"{obj.name} 的 {key} 必须包含三个有限数值")
+        return [float(v) for v in value]
+
+    def _interaction(self, obj: Any, current: Any, node: str) -> None:
+        if "hx_collider" not in obj and "hx_marker" not in obj:
+            return
+        if obj.type not in ("MESH", "EMPTY"):
+            raise ValueError(f"{obj.name} 的交互配置仅支持网格和空物体")
+        key: str = ""
+        if "hx_collider" in obj:
+            kind: str = self._text(obj, "hx_collider")
+            if kind not in ("box", "ramp"):
+                raise ValueError(f"{obj.name} 的 hx_collider 仅支持 box 或 ramp")
+            key = self._text(obj, "hx_key", kind)
+            layer: Any = obj.get("hx_layer", 1)
+            if type(layer) is not int or not -(2**31) <= layer < 2**31 or layer == 0:
+                raise ValueError(f"{obj.name} 的 hx_layer 必须是非零的 32 位有符号整数")
+            # 局部尺寸不重复乘对象缩放。坡道原点在底面中心，高端朝 Blender 的负 Y。
+            if obj.type == "EMPTY":
+                extents: list[float] = [2 * current.empty_display_size] * 3
+                center: list[float] = [0.0, 0.0, 0.0]
+            else:
+                axes: list = list(zip(*current.bound_box))
+                extents = [max(axis) - min(axis) for axis in axes]
+                center = [(min(axis) + max(axis)) / 2 for axis in axes]
+            size: list[float] = self._xyz(obj, "hx_size", extents)
+            if min(size) <= 0:
+                raise ValueError(f"{obj.name} 缺少有效体积，请指定正的 hx_size")
+            if kind == "ramp":
+                center[2] -= size[2] * 0.5
+            offset: list[float] = self._xyz(obj, "hx_offset", center)
+            self._interactions.append(dict(node=node, key=key, kind=kind, layer=layer,
+                                           trigger=self._switch(obj, "hx_trigger", False),
+                                           enabled=self._switch(obj, "hx_enabled", True),
+                                           size=[size[0], size[2], size[1]], offset=[offset[0], offset[2], -offset[1]]))
+        if "hx_marker" in obj:
+            marker: str = self._text(obj, "hx_marker")
+            if marker == key:
+                raise ValueError(f"{obj.name} 的导航标记与碰撞标识重复")
+            point: list[float] = self._xyz(obj, "hx_marker_offset", (0, 0, 0))
+            self._interactions.append(dict(node=node, key=marker, kind="marker",
+                                           enabled=self._switch(obj, "hx_marker_enabled", True),
+                                           offset=[point[0], point[2], -point[1]]))
 
     def _texture(self, node: Any) -> int:
         image: Any = node.image
@@ -167,7 +231,9 @@ class Exporter:
         objects: list = sorted(bpy.context.selected_objects if selected else scene.objects, key=lambda obj: obj.name_full)
         if not objects:
             raise ValueError("没有可导出的对象")
-        ids: dict = {obj: "object/" + obj.name_full for obj in objects}
+        ids: dict = {obj: self._text(obj, "hx_id", "object/" + obj.name_full) for obj in objects}
+        if len(set(ids.values())) != len(ids) or any(key == "root" or key.startswith("mesh/") for key in ids.values()):
+            raise ValueError("节点标识重复或使用了保留的 root、mesh/，请检查 hx_id")
         evaluated: dict = {obj: obj.evaluated_get(self._deps) for obj in objects}
         # 相机局部视线已沿负 Z，只有几何节点需要同时转换局部基底。
         world: dict = {obj: BASIS @ evaluated[obj].matrix_world @ (Matrix.Identity(4) if obj.type == "CAMERA" else INVERSE)
@@ -181,6 +247,7 @@ class Exporter:
             record: dict = dict(id=ids[obj], parent=ids.get(parent, "root"), type="node",
                                 name=obj.name, matrix=column_major(local), visible=not obj.hide_render)
             self._nodes.append(record)
+            self._interaction(obj, current, ids[obj])
             if obj.type == "MESH":
                 for slot, geometry in self._geometry(obj, current):
                     material: Any = current.material_slots[slot].material if slot < len(current.material_slots) else None
@@ -201,6 +268,8 @@ class Exporter:
                 self._light(current)
         data: dict = dict(format="hxmaker.scene", version=1, kind="prefab" if self._prefab else "scene",
                           nodes=self._nodes, geometries=self._geometries, materials=self._materials, textures=self._textures)
+        if self._interactions:
+            data["interactions"] = self._interactions
         if not self._prefab:
             data.update(camera=ids.get(scene.camera), environment=dict(sun=self._sun, lights=self._lights))
         return data

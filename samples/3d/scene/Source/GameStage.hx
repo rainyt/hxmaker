@@ -15,6 +15,7 @@ import hx.render3d.PickResult3D;
 import hx.scene3d.Prefab3D;
 import hx.scene3d.SceneAsset3D;
 import hx.scene3d.SceneInstance3D;
+import hx.scene3d.SceneInteraction3D;
 import js.Browser;
 import js.html.Blob;
 import js.html.DOMElement;
@@ -37,18 +38,25 @@ class GameStage extends Stage {
 	private var _file:InputElement;
 	private var _reader:FileReader;
 	private var _tool:String = "raise";
-	private var _tools:Array<String> = ["raise", "lower", "place", "navigate", "barrier", "moveBarrier"];
+	private var _tools:Array<String> = ["raise", "lower", "place", "removePrefab", "navigate", "barrier", "moveBarrier"];
 	private var _assets:Assets;
 	private var _model:ModelAsset;
 	private var _walker:HighlandWalker;
 	private var _walkButton:js.html.ButtonElement;
 	private var _waiting:Bool = false;
 	private var _released:Bool = false;
+	private var _items:Array<SceneInteraction3D> = [];
+	private var _configList:js.html.SelectElement;
+	private var _configEnabled:InputElement;
 
 	override public function onStageInit():Void {
 		super.onStageInit();
 		_surface = element("surface");
 		_file = cast element("file");
+		_configList = cast element("configList");
+		_configEnabled = cast element("configEnabled");
+		_configList.onchange = function(_:js.html.Event):Void showConfig();
+		_configEnabled.onchange = function(_:js.html.Event):Void toggleConfig();
 		_surface.addEventListener("click", edit);
 		Browser.window.addEventListener("resize", resizeSurface);
 		addEventListener(Event.REMOVED_FROM_STAGE, release);
@@ -61,6 +69,9 @@ class GameStage extends Stage {
 		};
 		element("gate").onclick = function(_:MouseEvent):Void {
 			if (_walker != null) status(_walker.toggleGate());
+		};
+		element("goMarker").onclick = function(_:MouseEvent):Void {
+			if (_walker != null) status(_walker.goMarker());
 		};
 		element("clearBarriers").onclick = function(_:MouseEvent):Void {
 			if (_walker == null) return;
@@ -150,7 +161,7 @@ class GameStage extends Stage {
 		_waiting = false;
 		_walkButton.disabled = false;
 		try {
-			_walker = new HighlandWalker(_live.scene, _camera, _terrain, _model);
+			_walker = new HighlandWalker(_live, _camera, _terrain, _model, _placements);
 			_walkButton.setAttribute("aria-pressed", "true");
 			_walkButton.textContent = "结束试走";
 			choose("navigate");
@@ -183,6 +194,7 @@ class GameStage extends Stage {
 	private function choose(id:String):Void {
 		_tool = id;
 		for (key in _tools) element(key).setAttribute("aria-pressed", key == id ? "true" : "false");
+		if (id == "removePrefab") status("点击预制体或其底部附近的地面，移除一个实例。");
 		if (id == "barrier") status("点击地面放置红色路障，点击已有路障将其移除。");
 		if (id == "moveBarrier") status("点击新位置，移动最近放置的路障。");
 		if (id == "navigate") status("点击地面设置目标，使用方向键或跳跃可接管移动。");
@@ -235,6 +247,7 @@ class GameStage extends Stage {
 		if (!reloading) _templateIndex = -1;
 		for (key in ["raise", "lower"]) cast(element(key), js.html.ButtonElement).disabled = _terrain == null;
 		if (_terrain == null) choose("place");
+		refreshConfigs();
 		element("geometry").textContent = Std.string(asset.geometryCount);
 		element("chunks").textContent = _terrain == null ? "—" : Std.string(_terrain.chunkRows * _terrain.chunkColumns);
 		stats(0);
@@ -291,6 +304,10 @@ class GameStage extends Stage {
 			return;
 		}
 		var hit:PickResult3D = _live.scene.pick(_camera, x, y, stageWidth, stageHeight);
+		if (_tool == "removePrefab") {
+			removePrefab(hit);
+			return;
+		}
 		if (hit == null || (_terrain != null && (hit.mesh.parent != _terrain || !(hit.mesh is MeshChunk3D)))) {
 			status(_terrain == null ? "请点击模型表面。" : "请点击地形表面。");
 			return;
@@ -310,16 +327,75 @@ class GameStage extends Stage {
 			// 用独立锚点定位，保留预制体根节点的局部变换。
 			var anchor:Node3D = new Node3D();
 			var placed:SceneInstance3D = _brush.instantiate(anchor);
-			_placements.push(placed);
 			anchor.setPosition(point.x, point.y, point.z);
-			_templateIndex = _grove.numChildren;
 			_grove.addChild(anchor);
+			try {
+				if (_walker != null) _walker.attach(placed);
+			} catch (error:Dynamic) {
+				placed.dispose();
+				_grove.removeChild(anchor);
+				status("无法放置，" + Std.string(error));
+				return;
+			}
+			_placements.push(placed);
+			_templateIndex = _grove.numChildren - 1;
+			refreshConfigs();
 			stats(0);
 			status("已放置预制体，节点与材质由本次实例独立持有。");
 		} else {
 			sculpt(point);
 		}
 		_live.scene.requestRender();
+	}
+
+	private function removePrefab(hit:PickResult3D):Void {
+		if (_grove == null || hit == null) {
+			status("没有选中预制体。");
+			return;
+		}
+		var target:Node3D = hit.mesh;
+		while (target != null && target.parent != _grove) target = target.parent;
+		var matrix:Matrix3D = new Matrix3D();
+		var best:Float = 0.8 * 0.8;
+		var index:Int = -1;
+		for (i in 0..._grove.numChildren) {
+			var candidate:Node3D = _grove.getChildAt(i);
+			if (target != null) {
+				if (candidate == target) index = i;
+				continue;
+			}
+			candidate.copyWorldTo(matrix);
+			var dx:Float = hit.point.x - matrix.rawData[12], dz:Float = hit.point.z - matrix.rawData[14];
+			var distance:Float = dx * dx + dz * dz;
+			if (distance < best) {
+				best = distance;
+				index = i;
+			}
+		}
+		if (index < 0) {
+			status("请点击预制体的底部。");
+			return;
+		}
+		var anchor:Node3D = _grove.getChildAt(index);
+		var placed:SceneInstance3D = null;
+		for (entry in _placements) if (entry.root.parent == anchor) {
+			placed = entry;
+			break;
+		}
+		// 往返加载后节点已经合并到场景，新增的预制体仍有自己的实例。
+		if (placed == null) _live.removeInteractions(anchor);
+		if (_walker != null) _walker.detach(placed);
+		if (placed != null) {
+			_placements.remove(placed);
+			placed.dispose();
+		}
+		_grove.removeChild(anchor);
+		if (_templateIndex == index) _templateIndex = -1;
+		else if (_templateIndex > index) _templateIndex--;
+		refreshConfigs();
+		stats(0);
+		_live.scene.requestRender();
+		status("已移除所选实例及其交互配置。");
 	}
 
 	private function sculpt(point:Vector3D):Void {
@@ -346,6 +422,60 @@ class GameStage extends Stage {
 	private function snapToHeight(node:Node3D):Void {
 		var height:Null<Float> = _terrain.heightAt(node.x, node.z);
 		if (height != null) node.y = height;
+	}
+
+	private function refreshConfigs():Void {
+		var selected:SceneInteraction3D = _configList.selectedIndex < 0 ? null : _items[_configList.selectedIndex];
+		_items.resize(0);
+		_configList.textContent = "";
+		for (item in _live.interactions) _items.push(item);
+		for (placed in _placements) for (item in placed.interactions) _items.push(item);
+		var choice:Int = -1;
+		for (i in 0..._items.length) {
+			var item:SceneInteraction3D = _items[i];
+			var option:js.html.OptionElement = cast Browser.document.createElement("option");
+			option.textContent = (i + 1) + " · " + item.key;
+			_configList.appendChild(option);
+			if (item == selected || (choice == -1 && item.kind != "terrain")) choice = i;
+		}
+		if (choice >= 0) _configList.selectedIndex = choice;
+		element("interactions").textContent = Std.string(_items.length);
+		_configList.disabled = _items.length == 0;
+		showConfig();
+	}
+
+	private function showConfig():Void {
+		var item:SceneInteraction3D = _configList.selectedIndex < 0 ? null : _items[_configList.selectedIndex];
+		_configEnabled.disabled = item == null || item.kind == "terrain";
+		_configEnabled.checked = item != null && item.enabled;
+		if (item == null) {
+			element("configInfo").textContent = "该场景没有交互配置。";
+			return;
+		}
+		var kind:String = switch (item.kind) {
+			case "terrain": "高度场";
+			case "marker": "导航标记";
+			case "box": "箱体";
+			default: "坡道";
+		};
+		if (item.isTrigger) kind += "触发器";
+		var point:Vector3D = item.worldPoint();
+		element("configInfo").textContent = kind + " · " + item.nodeId
+			+ " · X " + Math.round(point.x * 100) / 100 + " / Z " + Math.round(point.z * 100) / 100;
+	}
+
+	private function toggleConfig():Void {
+		if (_configList.selectedIndex < 0) return;
+		var item:SceneInteraction3D = _items[_configList.selectedIndex];
+		if (item.kind == "terrain") return;
+		if (_walker != null && _configEnabled.checked && _walker.occupied(item)) {
+			_configEnabled.checked = false;
+			status("角色占用该位置，请移开后再启用。");
+			return;
+		}
+		item.enabled = _configEnabled.checked;
+		if (_walker != null) _walker.refreshInteractions();
+		status(item.key + (item.enabled ? " 已启用。" : " 已停用。"));
 	}
 
 	private function stats(count:Int):Void {
@@ -395,8 +525,11 @@ class GameStage extends Stage {
 		_surface.removeEventListener("click", edit);
 		if (_reader != null) _reader.abort();
 		_file.onchange = null;
+		_configList.onchange = null;
+		_configEnabled.onchange = null;
+		_items.resize(0);
 		for (id in _tools) element(id).onclick = null;
-		for (id in ["reset", "reload", "save", "template", "walk", "gate", "clearBarriers", "stopRoute"]) element(id).onclick = null;
+		for (id in ["reset", "reload", "save", "template", "walk", "gate", "goMarker", "clearBarriers", "stopRoute"]) element(id).onclick = null;
 		disposeScene();
 		if (_assets != null) _assets.clean();
 		_model = null;

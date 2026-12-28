@@ -16,6 +16,8 @@ import hx.geom.Bounds3D;
 import hx.geom.Matrix3D;
 import hx.geom.Ray3D;
 import hx.geom.Vector3D;
+import hx.scene3d.SceneInstance3D;
+import hx.scene3d.SceneInteraction3D;
 import js.Browser;
 import js.html.DOMElement;
 import js.html.Event;
@@ -33,6 +35,14 @@ class HighlandWalker {
 	private var _scene:Scene3D;
 	private var _world:CollisionWorld3D = new CollisionWorld3D();
 	private var _ground:TerrainCollider3D;
+	private var _fallback:TerrainCollider3D;
+	private var _bound:Array<SceneInstance3D> = [];
+	private var _markers:Array<SceneInteraction3D> = [];
+	private var _triggers:Array<SceneInteraction3D> = [];
+	private var _inside:Array<Bool> = [];
+	private var _center:Vector3D = new Vector3D();
+	private var _selector:js.html.SelectElement;
+	private var _triggerState:DOMElement;
 	private var _controller:CharacterController3D;
 	private var _robot:Model3D;
 	private var _input:ActionInput3D = new ActionInput3D();
@@ -45,8 +55,10 @@ class HighlandWalker {
 	private var _state:DOMElement;
 	private var _refresh:Float = 0;
 
-	public function new(scene:Scene3D, camera:Camera3D, terrain:Terrain3D, asset:ModelAsset) {
-		_scene = scene;
+	public function new(live:SceneInstance3D, camera:Camera3D, terrain:Terrain3D, asset:ModelAsset, placements:Array<SceneInstance3D>) {
+		_scene = live.scene;
+		_selector = cast element("markers");
+		_triggerState = element("triggerState");
 		_state = element("walkState");
 		_routeState = element("routeState");
 		_routeState.textContent = "点击地面设置目标";
@@ -57,16 +69,24 @@ class HighlandWalker {
 		_rightX = right.x;
 		_rightZ = right.z;
 		try {
-			_ground = _world.add(new TerrainCollider3D(terrain));
+			bind(live);
+			for (placed in placements) bind(placed);
+			for (item in live.interactions) if (item.node == terrain && item.kind == "terrain") {
+				if (!item.enabled) throw "场景已禁用此地形的碰撞";
+				_ground = cast item.collider;
+			}
+			// 旧文件未声明地形碰撞时沿用原有试走入口。
+			if (_ground == null) _ground = _fallback = _world.add(new TerrainCollider3D(terrain));
+			refreshInteractions();
 			_robot = asset.instantiate();
 			_robot.setScale(0.47, 0.47, 0.47);
 			for (mesh in _robot.meshes) mesh.pickable = false;
 			_robot.animation.play("Idle");
 			_actor.addChild(_robot);
 			// 路径与路障使用世界坐标，抵消导入场景根节点的平移。
-			scene.root.copyWorldTo(matrix);
+			_scene.root.copyWorldTo(matrix);
 			preview.setPosition(-matrix.rawData[12], -matrix.rawData[13], -matrix.rawData[14]);
-			scene.addChild(preview);
+			_scene.addChild(preview);
 			preview.addChild(_actor);
 			_controller = new CharacterController3D(_world, _actor, 0.24, 1.46);
 			_controller.maxSlopeAngle = 42;
@@ -88,11 +108,94 @@ class HighlandWalker {
 			button.addEventListener("lostpointercapture", pad);
 		}
 		element("walkPanel").hidden = false;
-		scene.onUpdate = update;
-		scene.requestRender();
+		_scene.onUpdate = update;
+		_scene.requestRender();
 	}
 
 	private inline function element(id:String):DOMElement return Browser.document.getElementById(id);
+
+	private function bind(instance:SceneInstance3D):Void {
+		instance.bindInteractions(_world);
+		_bound.push(instance);
+	}
+
+	/** 先检查新放置的实体是否占用角色位置，失败时只撤销这一个实例。 */
+	public function attach(placed:SceneInstance3D):Void {
+		placed.bindInteractions(_world);
+		for (item in placed.interactions) {
+			if (item.enabled && occupied(item)) {
+				placed.unbindInteractions();
+				throw "放置位置被角色占用。";
+			}
+		}
+		_bound.push(placed);
+		refreshInteractions();
+	}
+
+	public function occupied(item:SceneInteraction3D):Bool {
+		if (item.collider == null || item.isTrigger || (item.layer & _controller.collisionMask) == 0) return false;
+		var feet:Vector3D = _controller.position;
+		_center.setTo(feet.x, feet.y + _controller.height * 0.5, feet.z);
+		return item.collider.sampleCapsule(_center, _controller.radius, _controller.height).separation < 0;
+	}
+
+	public function detach(placed:SceneInstance3D):Void {
+		if (placed != null) {
+			_bound.remove(placed);
+			placed.unbindInteractions();
+		}
+		refreshInteractions();
+	}
+
+	public function refreshInteractions():Void {
+		var selected:SceneInteraction3D = _selector.selectedIndex < 0 ? null : _markers[_selector.selectedIndex];
+		var active:Array<SceneInteraction3D> = [for (i in 0..._triggers.length) if (_inside[i]) _triggers[i]];
+		_markers.resize(0);
+		_triggers.resize(0);
+		_inside.resize(0);
+		_selector.textContent = "";
+		for (instance in _bound) for (item in instance.interactions) {
+			if (!item.enabled) continue;
+			if (item.kind == "marker") {
+				_markers.push(item);
+				var option:js.html.OptionElement = cast Browser.document.createElement("option");
+				option.textContent = _markers.length + " · " + item.key;
+				_selector.appendChild(option);
+				if (item == selected) _selector.selectedIndex = _markers.length - 1;
+			} else if (item.isTrigger) {
+				_triggers.push(item);
+				_inside.push(active.contains(item));
+			}
+		}
+		_selector.disabled = _markers.length == 0;
+		cast(element("goMarker"), js.html.ButtonElement).disabled = _selector.disabled;
+		_triggerState.textContent = _triggers.length == 0 ? "无触发区域" : "未进入触发区域";
+		for (i in 0..._triggers.length) if (_inside[i]) _triggerState.textContent = "位于 · " + _triggers[i].key;
+		if (_route != null) _route.invalidate();
+	}
+
+	public function goMarker():String {
+		var index:Int = _selector.selectedIndex;
+		if (index < 0 || index >= _markers.length) return "请选择导航标记。";
+		var item:SceneInteraction3D = _markers[index];
+		return item.key + " · " + route().moveTo(item.worldPoint());
+	}
+
+	private function updateTriggers(feet:Vector3D):Void {
+		if (_triggers.length == 0) return;
+		_center.setTo(feet.x, feet.y + _controller.height * 0.5, feet.z);
+		for (i in 0..._triggers.length) {
+			var item:SceneInteraction3D = _triggers[i];
+			var bounds:Bounds3D = item.collider.getWorldBounds();
+			var inside:Bool = item.enabled && (_controller.collisionMask & item.layer) != 0
+				&& Math.abs(feet.x - bounds.x) <= bounds.halfX + _controller.radius
+				&& Math.abs(feet.z - bounds.z) <= bounds.halfZ + _controller.radius
+				&& item.collider.sampleCapsule(_center, _controller.radius, _controller.height).separation <= 0;
+			if (inside == _inside[i]) continue;
+			_inside[i] = inside;
+			_triggerState.textContent = (inside ? "进入 · " : "离开 · ") + item.key;
+		}
+	}
 
 	/** 纯手动试走不创建导航图。 */
 	private function route():HighlandRoute {
@@ -117,7 +220,7 @@ class HighlandWalker {
 		stopRoute();
 		var bounds:Bounds3D = _ground.getWorldBounds();
 		var origin:Vector3D = new Vector3D(bounds.x, bounds.y + bounds.halfY + 1, bounds.z + bounds.halfZ * 0.55);
-		var hit:CollisionHit3D = _world.raycast(new Ray3D(origin, new Vector3D(0, -1, 0)));
+		var hit:CollisionHit3D = _ground.raycast(new Ray3D(origin, new Vector3D(0, -1, 0)), Math.POSITIVE_INFINITY);
 		if (hit == null) throw "未找到地形出生点";
 		_controller.teleport(hit.point);
 		_controller.move(new Vector3D());
@@ -135,7 +238,7 @@ class HighlandWalker {
 		var down:Bool = event.type == "keydown";
 		if (down && (event.ctrlKey || event.altKey || event.metaKey)) return;
 		var target:DOMElement = cast event.target;
-		if (down && target != null && (target.tagName == "INPUT" || (target.tagName == "BUTTON" && event.code == "Space"))) return;
+		if (down && target != null && (target.tagName == "INPUT" || target.tagName == "SELECT" || (target.tagName == "BUTTON" && event.code == "Space"))) return;
 		var action:String = switch (event.code) {
 			case "KeyA", "ArrowLeft": "left";
 			case "KeyD", "ArrowRight": "right";
@@ -184,6 +287,7 @@ class HighlandWalker {
 			feet = _controller.position;
 		}
 		if (_route != null) _route.display();
+		updateTriggers(feet);
 		var direction:Vector3D = following ? result.displacement : _velocity;
 		if (direction.x != 0 || direction.z != 0) _robot.rotationY = Math.atan2(direction.x, direction.z) * 180 / Math.PI;
 		var walking:Bool = result.grounded && (result.displacement.x * result.displacement.x + result.displacement.z * result.displacement.z > 1e-8);
@@ -206,7 +310,9 @@ class HighlandWalker {
 	private function releaseActor():Void {
 		if (_route != null) _route.dispose();
 		if (_controller != null) _controller.dispose();
-		if (_ground != null) _ground.dispose();
+		for (instance in _bound) instance.unbindInteractions();
+		_bound.resize(0);
+		if (_fallback != null) _fallback.dispose();
 		_world.dispose();
 		if (_robot != null) _robot.dispose();
 		if (preview.parent != null) preview.parent.removeChild(preview);

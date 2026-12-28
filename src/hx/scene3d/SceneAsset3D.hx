@@ -81,8 +81,15 @@ class SceneAsset3D {
 
 	private static function stream(value:Dynamic):Array<Float> return value == null ? null : Fields.floats(value);
 
-	public function instantiate():SceneInstance3D {
-		return new SceneReader3D(this).build();
+	public function instantiate(world:hx.collision3d.CollisionWorld3D = null):SceneInstance3D {
+		var instance:SceneInstance3D = new SceneReader3D(this).build();
+		if (world != null) {
+			try instance.bindInteractions(world) catch (error:Dynamic) {
+				instance.dispose();
+				throw error;
+			}
+		}
+		return instance;
 	}
 
 	/** 仅在真正导出时展开资源表，内存中的 Prefab 可直接复用原始几何。 */

@@ -9,6 +9,10 @@ import hx.geom.Vector3D;
 /** 借用整片地形的已提交表面。允许世界平移，不随地形的可见性或渲染裁剪改变。 */
 @:allow(hx.collision3d.CollisionWorld3D)
 class TerrainCollider3D extends Collider3D {
+	#if (hxmaker_3d_profile && hxmaker_terrain_profile)
+	/** 专项构建累计访问的候选格，包含不同查询对同一格的重复访问。 */
+	public static var candidateCells:Int = 0;
+	#end
 	public var terrain(default, null):Terrain3D;
 
 	private var _matrix:Matrix3D = new Matrix3D();
@@ -220,6 +224,9 @@ private class TerrainQuery3D {
 
 	/** 读取已提交区块，避免复制高度场，也避免在 flush 之前读到未显示的编辑。 */
 	private function cell(terrain:Terrain3D, x:Int, z:Int):Void {
+		#if (hxmaker_3d_profile && hxmaker_terrain_profile)
+		TerrainCollider3D.candidateCells++;
+		#end
 		var n:Int = terrain.chunkSize, cx:Int = Std.int(x / n), cz:Int = Std.int(z / n);
 		var geometry:hx.geometry3d.Geometry3D = terrain.chunkAt(cx, cz).geometry;
 		var stride:Int = (cx + 1 == terrain.chunkColumns ? terrain.columns - cx * n + 1 : n + 1) * 4;

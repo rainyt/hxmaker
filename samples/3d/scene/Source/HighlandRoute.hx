@@ -23,6 +23,10 @@ import hx.navigation3d.NavTerrain3D;
 /** 试走时临时生成的路径标记和红色路障均不写入场景。 */
 class HighlandRoute {
 	public var agent(default, null):NavAgent3D;
+	public var closed(get, never):Bool;
+	public var barriers(get, never):Int;
+	private inline function get_closed():Bool return _gate != null;
+	private inline function get_barriers():Int return _barriers.length;
 
 	private var _map:NavTerrain3D;
 	private var _ground:TerrainCollider3D;

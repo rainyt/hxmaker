@@ -1,0 +1,27 @@
+<project>
+    <meta title="高地巡游 · hxmaker 9.4" package="hxmaker.examples.highland" version="1.0.0"/>
+    <app main="CombinedMain" file="highland" path="Export"/>
+    <haxedef name="hxmaker_3d"/>
+    <haxedef name="hxmaker_3d_profile" if="measure"/>
+    <haxedef name="hxmaker_terrain_profile" if="measure"/>
+    <define name="hxmaker_project"/>
+    <set name="ORIENTATION" value="landscape" if="wechat"/>
+    <set name="PROJECT_NAME" value="hxmaker-highland" if="wechat"/>
+    <haxelib name="hxmaker-openfl" unless="host_ui"/>
+    <haxelib name="spine-haxe" unless="host_ui"/>
+    <haxelib name="actuate"/>
+    <section if="host_ui">
+        <haxedef name="host_ui"/>
+        <define name="spine3.8"/>
+        <define name="disable_res"/>
+        <haxelib name="zygameui"/>
+    </section>
+    <source path="../../../src"/>
+    <source path="../shared"/>
+    <source path="../scene/Source"/>
+    <source path="../performance/Source" if="measure"/>
+    <source path="Source"/>
+    <assets path="../direct/Assets/robot.glb" rename="assets/robot.glb"/>
+    <template path="Web/index.html" rename="index.html" if="html5" unless="wechat"/>
+    <window width="960" height="600" background="#193c40" hardware="true" depth-buffer="true" stencil-buffer="true" allow-high-dpi="false"/>
+</project>

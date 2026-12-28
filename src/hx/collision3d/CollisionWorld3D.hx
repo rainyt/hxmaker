@@ -62,6 +62,12 @@ class CollisionWorld3D {
 			var box:Bounds3D = value.getWorldBounds();
 			if (Math.abs(center.x - box.x) > radius + box.halfX || Math.abs(center.y - box.y) > height * 0.5 + box.halfY
 				|| Math.abs(center.z - box.z) > radius + box.halfZ) continue;
+			if (value is TerrainCollider3D) {
+				var terrain:TerrainCollider3D = cast value;
+				var contact:CollisionHit3D = terrain.overlap(center, radius, height);
+				if (contact != null) result.push(contact);
+				continue;
+			}
 			var sample:CollisionSample3D = value.sampleCapsule(center, radius, height);
 			if (sample.separation <= 0)
 				result.push(new CollisionHit3D(value, sample.point, sample.normal, 0, 0, -sample.separation, false, sample.surfaceNormal));
@@ -113,6 +119,20 @@ class CollisionWorld3D {
 			var box:Bounds3D = value.getWorldBounds();
 			if (Math.abs(middleX - box.x) > halfX + box.halfX || Math.abs(middleY - box.y) > halfY + box.halfY
 				|| Math.abs(middleZ - box.z) > halfZ + box.halfZ) continue;
+			// 高度场不一定凸，沿当前最近面的法线推进可能越过另一座山脊。
+			if (value is TerrainCollider3D) {
+				var terrain:TerrainCollider3D = cast value;
+				var hit:CollisionHit3D = terrain.sweep(center, radius, height, displacement, length, skin, limit);
+				if (hit != null) {
+					if (minNormalY > 0 && (hit.conservative || hit.normal.y <= 1e-8 || hit.surfaceNormal.y < minNormalY))
+						blocker = Math.min(blocker, hit.fraction);
+					else if (best == null || hit.fraction < limit) {
+						best = hit;
+						limit = hit.fraction;
+					}
+				}
+				continue;
+			}
 			var fraction:Float = 0;
 			position.copyFrom(center);
 			for (iteration in 0...64) {

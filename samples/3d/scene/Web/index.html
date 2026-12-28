@@ -27,6 +27,13 @@ button[aria-pressed=true]:hover:enabled,#reload:hover{background:#a2f2d7}
 .tools,footer{padding:14px 16px}
 .tools{border-bottom:1px solid var(--line)}
 #reset{margin-left:auto}
+#walkPanel{padding:12px 16px;border-top:1px solid var(--line)}
+#walkPanel[hidden]{display:none}
+#walkPanel .row{justify-content:space-between;margin-top:9px}
+#walkState{color:var(--accent);font-variant-numeric:tabular-nums}
+#pad{display:flex;gap:6px;flex-wrap:wrap}
+#pad button{min-width:42px;touch-action:none;user-select:none}
+#pad button:active{color:#10342e;background:var(--accent)}
 #surface{width:100%;aspect-ratio:16/9;background:#162b3d;position:relative;overflow:hidden;cursor:crosshair;touch-action:manipulation}
 #stage{width:960px;height:540px;position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 #stage canvas{display:block}
@@ -51,8 +58,16 @@ dd{font-weight:600;font-variant-numeric:tabular-nums}
 </header>
 <div class="layout">
 <div class="view">
-<div class="tools"><button id="raise">抬高</button><button id="lower">降低</button><button id="place">放置预制体</button><button id="reset">还原示例</button></div>
+<div class="tools"><button id="raise">抬高</button><button id="lower">降低</button><button id="place">放置预制体</button><button id="walk" aria-pressed="false" aria-controls="walkPanel">角色试走</button><button id="reset">还原示例</button></div>
 <div id="surface"><div id="stage"></div></div>
+<div id="walkPanel" hidden>
+<p>WASD 或方向键移动，空格跳跃，R 回到起点。可以边走边编辑地形，树木和山屋仅作展示。</p>
+<div class="row"><strong id="walkState"></strong>
+<div id="pad">
+<button id="left" aria-label="向左">←</button><button id="forward" aria-label="向前">↑</button>
+<button id="back" aria-label="向后">↓</button><button id="right" aria-label="向右">→</button>
+<button id="jump">跳跃</button><button id="spawn">复位</button>
+</div></div></div>
 <footer id="status" role="status">正在创建场景…</footer>
 </div>
 <aside>

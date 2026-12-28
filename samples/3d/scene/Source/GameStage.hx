@@ -1,9 +1,13 @@
 package;
 
+import hx.assets.AssetObject;
+import hx.assets.Assets;
+import hx.assets.ModelAsset;
 import hx.core.Hxmaker;
 import hx.display.Stage;
 import hx.display3d.*;
 import hx.events.Event;
+import hx.events.FutureErrorEvent;
 import hx.geom.Bounds3D;
 import hx.geom.Matrix3D;
 import hx.geom.Vector3D;
@@ -34,6 +38,12 @@ class GameStage extends Stage {
 	private var _reader:FileReader;
 	private var _tool:String = "raise";
 	private var _tools:Array<String> = ["raise", "lower", "place"];
+	private var _assets:Assets;
+	private var _model:ModelAsset;
+	private var _walker:HighlandWalker;
+	private var _walkButton:js.html.ButtonElement;
+	private var _waiting:Bool = false;
+	private var _released:Bool = false;
 
 	override public function onStageInit():Void {
 		super.onStageInit();
@@ -43,16 +53,21 @@ class GameStage extends Stage {
 		Browser.window.addEventListener("resize", resizeSurface);
 		addEventListener(Event.REMOVED_FROM_STAGE, release);
 		for (id in _tools) bindTool(id);
+		_walkButton = cast element("walk");
+		_walkButton.onclick = function(_:MouseEvent):Void {
+			_walkButton.blur();
+			if (_walker != null) stopWalk();
+			else startWalk();
+		};
 		element("reset").onclick = function(_:MouseEvent):Void reset();
 		element("reload").onclick = function(_:MouseEvent):Void {
 			try {
-				var json:String = _live.capture().toJson();
+				var json:String = capture().toJson();
 				open(SceneAsset3D.parse(json), true);
-				status("场景已通过 JSON 重新加载。");
 			} catch (error:Dynamic) status(Std.string(error));
 		};
 		element("save").onclick = function(_:MouseEvent):Void {
-			try download("scene.json", _live.capture().toJson()) catch (error:Dynamic) status(Std.string(error));
+			try download("scene.json", capture().toJson()) catch (error:Dynamic) status(Std.string(error));
 		};
 		element("template").onclick = function(_:MouseEvent):Void {
 			try download("prefab.json", _prefab.toJson()) catch (error:Dynamic) status(Std.string(error));
@@ -64,6 +79,80 @@ class GameStage extends Stage {
 
 	private inline function element(id:String):DOMElement return Browser.document.getElementById(id);
 	private function status(text:String):Void element("status").textContent = text;
+
+	/** 角色只用于预览。临时摘下运动根，避免把外部 GLB 引用写入自包含场景。 */
+	private function capture():SceneAsset3D {
+		if (_walker == null) return _live.capture();
+		_live.root.removeChild(_walker.actor);
+		var asset:SceneAsset3D;
+		try {
+			asset = _live.capture();
+		} catch (error:Dynamic) {
+			_live.root.addChild(_walker.actor);
+			throw error;
+		}
+		_live.root.addChild(_walker.actor);
+		return asset;
+	}
+
+	private function startWalk():Void {
+		if (_terrain == null || _walker != null) return;
+		if (_model == null) {
+			_waiting = true;
+			_walkButton.disabled = true;
+			status("正在载入试走角色…");
+			if (_assets != null) return;
+			_assets = new Assets();
+			_assets.loadModel("assets/robot.glb");
+			_assets.onComplete(function(result:AssetObject<Assets>):Void {
+				if (_released) {
+					result.data.clean();
+					return;
+				}
+				_model = result.data.getModel("robot");
+				if (_model == null) {
+					_assets.clean();
+					_assets = null;
+					if (_waiting) {
+						_waiting = false;
+						_walkButton.disabled = false;
+						status("未找到机器人模型。");
+					}
+					return;
+				}
+				if (_waiting) startWalk();
+			});
+			_assets.onError(function(error:FutureErrorEvent):Void {
+				_assets.stop();
+				_assets.clean();
+				_assets = null;
+				if (_released || !_waiting) return;
+				_waiting = false;
+				_walkButton.disabled = false;
+				status("角色加载失败，" + error.error);
+			});
+			_assets.start();
+			return;
+		}
+		_waiting = false;
+		_walkButton.disabled = false;
+		try {
+			_walker = new HighlandWalker(_live.scene, _camera, _terrain, _model);
+			_walkButton.setAttribute("aria-pressed", "true");
+			_walkButton.textContent = "结束试走";
+			status("可在机器人脚下抬高或降低地面，观察角色贴地与落地。");
+		} catch (error:Dynamic) status(Std.string(error));
+	}
+
+	private function stopWalk():Void {
+		_waiting = false;
+		if (_walker == null) return;
+		_walker.dispose();
+		_walker = null;
+		_walkButton.setAttribute("aria-pressed", "false");
+		_walkButton.textContent = "角色试走";
+		status("已结束试走。");
+	}
 
 	private function resizeSurface(event:js.html.Event):Void {
 		element("stage").style.transform = "scale(" + (_surface.getBoundingClientRect().width / 960) + ")";
@@ -115,10 +204,12 @@ class GameStage extends Stage {
 			next.dispose();
 			throw error;
 		}
+		var resumeWalk:Bool = reloading && (_walker != null || _waiting);
 		disposeScene();
 		_live = next;
 		_camera = camera;
 		_terrain = terrain;
+		_walkButton.disabled = terrain == null;
 		_grove = grove;
 		_brush = brush;
 		if (!reloading) _templateIndex = -1;
@@ -127,6 +218,8 @@ class GameStage extends Stage {
 		element("geometry").textContent = Std.string(asset.geometryCount);
 		element("chunks").textContent = _terrain == null ? "—" : Std.string(_terrain.chunkRows * _terrain.chunkColumns);
 		stats(0);
+		if (reloading) status("场景已通过 JSON 重新加载。");
+		if (resumeWalk) startWalk();
 	}
 
 	private function findTerrain(node:Node3D):Terrain3D {
@@ -265,19 +358,23 @@ class GameStage extends Stage {
 	}
 
 	private function disposeScene():Void {
+		stopWalk();
 		for (placed in _placements) placed.dispose();
 		_placements.resize(0);
 		if (_live != null) _live.dispose();
 	}
 
 	private function release(event:Event):Void {
+		_released = true;
 		removeEventListener(Event.REMOVED_FROM_STAGE, release);
 		Browser.window.removeEventListener("resize", resizeSurface);
 		_surface.removeEventListener("click", edit);
 		if (_reader != null) _reader.abort();
 		_file.onchange = null;
 		for (id in _tools) element(id).onclick = null;
-		for (id in ["reset", "reload", "save", "template"]) element(id).onclick = null;
+		for (id in ["reset", "reload", "save", "template", "walk"]) element(id).onclick = null;
 		disposeScene();
+		if (_assets != null) _assets.clean();
+		_model = null;
 	}
 }

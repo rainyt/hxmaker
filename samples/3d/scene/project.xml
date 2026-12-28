@@ -7,6 +7,7 @@
     <haxelib name="actuate"/>
     <source path="../../../src"/>
     <source path="Source"/>
+    <assets path="../direct/Assets/robot.glb" rename="assets/robot.glb"/>
     <template path="Web/index.html" rename="index.html" if="html5"/>
     <window width="960" height="540" background="#162b3d" hardware="true" depth-buffer="true" stencil-buffer="true" allow-high-dpi="false"/>
 </project>

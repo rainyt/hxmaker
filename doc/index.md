@@ -29,7 +29,7 @@ Hxmaker 是一个使用 **Haxe** 语言编写的统一 2D 游戏引擎。它将�
 
 ### 开发计划
 - [待开发清单](backlog.md) — 2D GPU 实例化、对照场景和兼容要求
-- [3D 后续任务](3d-roadmap.md) — 三维渲染、性能与交互计划
+- [3D 能力评估与开发路线图](3d-roadmap.md) — 适合的项目、现有限制、9.x 开发建议与验收记录
 
 ### 核心概念
 - [引擎架构](architecture.md) — 引擎生命周期、显示对象树、事件系统
@@ -58,6 +58,7 @@ Hxmaker 是一个使用 **Haxe** 语言编写的统一 2D 游戏引擎。它将�
 - [相机面片、贴花、风场和水面](3d-effects.md) · [碰撞、角色控制、输入与动画状态](3d-character.md)
 - [导航与路径查询](3d-navigation.md) · [三维导航示例](../samples/3d/navigation/README.md)
 - [场景序列化、预制体、分块地形与 Blender 工具链](3d-scene.md)
+- [地形碰撞与角色行走](3d-scene.md#91-地形碰撞与角色行走)
 
 ### 进阶
 - [高级功能](advanced.md) — 滤镜与混合模式、编译时宏、自定义渲染后端

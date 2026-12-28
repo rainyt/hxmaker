@@ -19,6 +19,40 @@ class Terrain3D extends Node3D {
 	private var _chunks:Array<MeshChunk3D> = [];
 	private var _chunkDirty:Array<Bool> = [];
 	private var _pending:Array<Int> = [];
+	// 仅有碰撞代理时维护区块高度范围。每个节点占两个连续值，根从下标 2 开始。
+	private var _heightRanges:Array<Float>;
+	private var _rangeUsers:Int = 0;
+
+	@:allow(hx.collision3d.TerrainCollider3D)
+	private function retainHeightRanges():Array<Float> {
+		if (_rangeUsers++ == 0) {
+			var count:Int = _chunks.length;
+			_heightRanges = [];
+			_heightRanges.resize(count * 4);
+			for (id in 0...count) writeRange(id);
+			var index:Int = count;
+			while (index > 1) mergeRange(--index);
+		}
+		return _heightRanges;
+	}
+
+	@:allow(hx.collision3d.TerrainCollider3D)
+	private function releaseHeightRanges():Void {
+		if (--_rangeUsers == 0) _heightRanges = null;
+	}
+
+	private inline function writeRange(id:Int):Void {
+		var bounds:hx.geom.Bounds3D = _chunks[id].geometry.bounds;
+		var i:Int = (_chunks.length + id) * 2;
+		_heightRanges[i] = bounds.y - bounds.halfY;
+		_heightRanges[i + 1] = bounds.y + bounds.halfY;
+	}
+
+	private inline function mergeRange(index:Int):Void {
+		var i:Int = index * 4;
+		_heightRanges[index * 2] = Math.min(_heightRanges[i], _heightRanges[i + 2]);
+		_heightRanges[index * 2 + 1] = Math.max(_heightRanges[i + 1], _heightRanges[i + 3]);
+	}
 
 	/** columns、rows 是格子数，采样数为 (columns+1) × (rows+1)，按行连续存储。 */
 	public function new(columns:Int, rows:Int, cellSize:Float = 1, chunkSize:Int = 32, heights:Array<Float> = null, material:Material3D = null) {
@@ -144,6 +178,16 @@ class Terrain3D extends Node3D {
 			var id:Int = _pending[i];
 			_chunks[id].replaceGeometry(next[i]);
 			_chunkDirty[id] = false;
+		}
+		if (_heightRanges != null) {
+			for (id in _pending) {
+				writeRange(id);
+				var parent:Int = (_chunks.length + id) >> 1;
+				while (parent > 0) {
+					mergeRange(parent);
+					parent >>= 1;
+				}
+			}
 		}
 		_pending.resize(0);
 		revision++;

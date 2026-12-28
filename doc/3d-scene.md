@@ -1,4 +1,4 @@
-# 8.x 场景、预制体与分块地形
+# 场景、预制体与分块地形
 
 [场景示例](http://127.0.0.1:8769/)提供地形编辑、预制体放置、JSON 导入导出和往返加载。[Blender 导出脚本](../tools/blender/export_scene.py)使用同一文件格式。
 
@@ -55,6 +55,62 @@ scene.requestRender();
 `setHeight` 和 `setRegion` 更新采样并标记受影响的区块。边界共享顶点和中心差分法线的相邻采样一并更新。连续编辑后调用一次 `flush()`，返回实际重建数量。高度查询直接使用最新采样，显示和射线拾取在提交区块后同步。`heightAt` 使用与渲染三角形一致的插值，范围外返回 null。场景使用手动重绘时由调用方请求刷新。
 
 `chunkAt(column, row)` 返回稳定的区块节点。高度场持久化尺寸、采样、区块大小和共享材质，派生区块可由这些数据重建。自定义挂件放在地形节点下。独立网格可使用 `MeshChunk3D` 和 `replaceGeometry` 局部替换几何，保留节点、变换和材质，并通知空间索引更新包围盒。
+
+## 9.1 地形碰撞与角色行走
+
+把 [TerrainCollider3D](../src/hx/collision3d/TerrainCollider3D.hx) 注册到 [CollisionWorld3D](../src/hx/collision3d/CollisionWorld3D.hx) 即可让现有[角色控制器](3d-character.md)在分块高度场上行走。一片地形只需一个代理。以下示例假定已有 `scene:Scene3D` 和 `terrain:Terrain3D`，场景根使用默认变换。
+
+```haxe
+import hx.collision3d.CollisionHit3D;
+import hx.collision3d.CollisionWorld3D;
+import hx.collision3d.TerrainCollider3D;
+import hx.controls3d.CharacterController3D;
+import hx.display3d.Node3D;
+import hx.geom.Bounds3D;
+import hx.geom.Ray3D;
+import hx.geom.Vector3D;
+
+var world:CollisionWorld3D = new CollisionWorld3D();
+var ground:TerrainCollider3D = world.add(new TerrainCollider3D(terrain));
+var bounds:Bounds3D = ground.getWorldBounds();
+var start:Vector3D = new Vector3D(bounds.x, bounds.y + bounds.halfY + 1, bounds.z);
+var hit:CollisionHit3D = world.raycast(new Ray3D(start, new Vector3D(0, -1, 0)));
+if (hit == null) throw "未找到出生点";
+
+var actor:Node3D = scene.addChild(new Node3D());
+var controller:CharacterController3D = new CharacterController3D(world, actor);
+controller.maxSlopeAngle = 42;
+controller.teleport(hit.point);
+controller.move(new Vector3D());
+var velocity:Vector3D = new Vector3D();
+// 在场景更新中先写入水平速度，再调用一次 controller.update(dt, velocity)。
+```
+
+- 代理使用世界坐标，支持地形与父节点平移及代理自身的 `offset`。合成后的世界变换含旋转、缩放或剪切时会报错。不要单独移动、替换或移除地形生成的区块。
+- 修改高度后，`heightAt` 立即读取新采样。碰撞、拾取和渲染使用最近一次成功 `flush()` 的区块。建议按批编辑，提交后再推进控制器。手动重绘场景还需调用 `scene.requestRender()`。
+- 射线、球体与竖直胶囊重叠、扫掠、地面探测沿用原有层掩码和触发器规则。扫掠按路径经过的行筛选格子，对两片三角形分别求最早接触。坡度采用几何面法线，接缝处的分离法线可能与坡度法线不同。
+- 高度场只有表面，边缘没有围墙或底板。中心线穿入地表时优先向上恢复。一次编辑若把整个角色埋到表面以下，应从上方重新投射并调用 `teleport`。脚底高度还受到胶囊半径、坡度和安全间距影响。
+- 同一地形的代理共享区块高度范围，局部提交只更新涉及的区块及其上级范围。退出时先释放控制器，再调用 `ground.dispose()` 注销代理，最后释放自建的碰撞世界。单独释放碰撞世界只注销代理。移除最后一个代理的高度缓存需要调用该代理的 `dispose()`。
+
+### 高地示例手动验收（待执行）
+
+在 [scene 示例](../samples/3d/scene/)目录构建并启动 HTML5 页面。
+
+```sh
+haxelib run openfl build html5
+python3 -m http.server 8769 --bind 127.0.0.1 --directory Export/html5/bin
+```
+
+打开[场景页面](http://127.0.0.1:8769/)，点击「角色试走」。角色使用原有 GLB 机器人，碰撞只绑定地形。松树和山屋仍为展示物件。
+
+| 操作 | 预期结果 |
+| --- | --- |
+| 用 WASD、方向键或页面方向按钮横穿高地，往返左后方山坡 | 跨区块和对角线时连续行走，缓坡可上下，停下后保持接地 |
+| 在前方同一点连续抬高数次后向坡顶移动 | 超过 42° 的坡面限制上行。降低坡度后可继续通过 |
+| 站立时在脚下抬高一次，随后降低一次 | 提交后角色脱离重叠，地面降低时贴地或下落，脚底高度随之更新 |
+| 按空格或点跳跃，切换窗口再返回，走出地形边缘 | 起跳时不吸回地面，失焦后输入清空，越界下落后自动复位。R 或「复位」可主动返回起点 |
+| 试走中导出场景、往返加载、反复开关试走 | JSON 不包含临时角色。往返加载保留地形并重新生成一个角色，结束试走后仍可正常编辑 |
+| 在项目中对照同一世界射线的场景拾取与地形命中 | 仅比较地形表面且代理偏移为零时，提交前两者保持旧高度，提交后同步。再检查父节点平移、末行不足整块及层筛选 |
 
 ## Blender 工具链
 

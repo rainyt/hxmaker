@@ -2,6 +2,9 @@ package hx.utils;
 
 import hx.core.Hxmaker;
 import haxe.Timer;
+#if hxmaker_3d
+import hx.render3d.RenderStats3D;
+#end
 
 /**
  * 上下文统计信息
@@ -17,6 +20,11 @@ class ContextStats {
 	private static var __memory:Int = 0;
 	private static var __spineRenderCount:Int = 0;
 	private static var __graphicRenderCount:Int = 0;
+
+	#if hxmaker_3d
+	/** 当前主场景的统计引用，由渲染后端在绑定和解绑时更新。 */
+	@:noCompletion public static var renderStats3D:RenderStats3D;
+	#end
 
 	/**
 	 * 帧率

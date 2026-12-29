@@ -4,6 +4,12 @@ import hx.core.Hxmaker;
 import hx.filters.StageBitmapData;
 import hx.utils.ContextStats;
 import hx.events.Event;
+#if hxmaker_3d
+import hx.render3d.RenderStats3D;
+#if hxmaker_3d_profile
+import hx.render3d.RenderProfile3D;
+#end
+#end
 
 /**
  * 渲染着hxmaker的主要数据
@@ -58,6 +64,31 @@ class FPS extends DisplayObjectContainer {
 			"cacheAsBitmap:" + Hxmaker.engine.renderer.cacheAsBitmap,
 			"devicePixelRatio:" + Hxmaker.engine.devicePixelRatio,
 		];
+		#if hxmaker_3d
+		var renderStats3D:RenderStats3D = ContextStats.renderStats3D;
+		if (renderStats3D != null) {
+			stats.push("3D DrawCall:" + renderStats3D.drawCalls);
+			stats.push("3D Passes: main " + renderStats3D.mainDrawCalls + " shadow " + renderStats3D.shadowDrawCalls
+				+ " view " + renderStats3D.viewDrawCalls + " post " + renderStats3D.postDrawCalls);
+			stats.push("3D Effects: sky " + renderStats3D.skyDrawCalls + " particles " + renderStats3D.particleDrawCalls
+				+ " bloom " + renderStats3D.bloomDrawCalls + " outline " + renderStats3D.outlineDrawCalls);
+			stats.push("3D Triangles: main " + renderStats3D.triangles + " view " + renderStats3D.viewTriangles);
+			stats.push("3D Meshes: visible " + renderStats3D.visibleMeshes + " culled " + renderStats3D.culledMeshes);
+			stats.push("3D Instances: draws " + renderStats3D.instancedDrawCalls + " hardware " + renderStats3D.hardwareInstances
+				+ " fallback " + renderStats3D.fallbackInstances);
+			stats.push("3D Resources: textures " + renderStats3D.textures + " targets "
+				+ (Math.round(renderStats3D.targetBytes / 1048576 * 100) / 100) + " MiB");
+			#if hxmaker_3d_profile
+			if (renderStats3D.device != null) {
+				var profile:RenderProfile3D = renderStats3D.profile;
+				stats.push("3D CPU: update " + (Math.round(profile.updateMs * 100) / 100) + " ms render "
+					+ (Math.round(profile.renderMs * 100) / 100) + " ms");
+				if (profile.gpuMs >= 0)
+					stats.push("3D GPU Sample:" + (Math.round(profile.gpuMs * 100) / 100) + " ms");
+			}
+			#end
+		}
+		#end
 		this.label.data = stats.join("\n");
 		this.__bg.width = label.width + 10;
 		this.__bg.height = label.height + 10;

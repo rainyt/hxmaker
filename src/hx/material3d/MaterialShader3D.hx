@@ -44,7 +44,10 @@ class MaterialShaderParam3D {
  *       vec4 p0, vec4 p1, vec4 p2, vec4 p3)
  *   vec3 customShade(vec3 color, vec3 worldPos, vec3 normal, vec3 viewDir, vec2 uv,
  *       vec3 albedo, vec4 p0, vec4 p1, vec4 p2, vec4 p3)
+ *   float customAlpha(vec3 color, vec3 worldPos, vec3 normal, vec3 viewDir, vec2 uv,
+ *       vec3 albedo, vec4 p0, vec4 p1, vec4 p2, vec4 p3)
  * 仅接受程序内显式构造的源码，不从 GLB、URL 等外部数据读取。
+ * customAlpha 返回逐片元的透明度倍率，网格仍需位于透明队列才会混合。
  */
 class MaterialShader3D {
 	public static inline var MAX_PARAMS:Int = 4;
@@ -53,20 +56,24 @@ class MaterialShader3D {
 	public var id(default, null):Int;
 	public var surfaceCode(default, null):String;
 	public var shadeCode(default, null):String;
+	public var alphaCode(default, null):String;
 	public var params(default, null):ReadOnlyArray<MaterialShaderParam3D>;
 	public var defaults(default, null):ReadOnlyArray<Float>;
 
 	public var paramCount(get, never):Int;
 	public inline function get_paramCount():Int return params.length;
 
-	public function new(surfaceCode:String = null, shadeCode:String = null, params:Array<MaterialShaderParam3D> = null) {
+	public function new(surfaceCode:String = null, shadeCode:String = null, params:Array<MaterialShaderParam3D> = null, alphaCode:String = null) {
 		var surface:String = surfaceCode == null ? null : StringTools.trim(surfaceCode);
 		var shade:String = shadeCode == null ? null : StringTools.trim(shadeCode);
+		var alpha:String = alphaCode == null ? null : StringTools.trim(alphaCode);
 		if (surface != null && surface.length == 0) surface = null;
 		if (shade != null && shade.length == 0) shade = null;
-		if (surface == null && shade == null) throw "自定义材质着色器至少需要 surface 或 shade 函数";
+		if (alpha != null && alpha.length == 0) alpha = null;
+		if (surface == null && shade == null && alpha == null) throw "自定义材质着色器至少需要 surface、shade 或 alpha 函数";
 		this.surfaceCode = surface;
 		this.shadeCode = shade;
+		this.alphaCode = alpha;
 		var list:Array<MaterialShaderParam3D> = params == null ? [] : params.copy();
 		if (list.length > MAX_PARAMS) throw "自定义材质最多支持 4 个 vec4 参数槽";
 		this.params = list;

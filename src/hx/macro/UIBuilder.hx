@@ -5,7 +5,9 @@ import haxe.Exception;
 import sys.FileSystem;
 import haxe.io.Path;
 import haxe.macro.TypeTools;
+#if hxscript_runtime
 import haxe.macro.Type.ClassType;
+#end
 import haxe.macro.Expr.ComplexType;
 import haxe.macro.Expr.Var;
 import sys.io.File;
@@ -14,11 +16,13 @@ import haxe.macro.Expr.Field;
 
 #if macro
 class UIBuilder {
+	#if hxscript_runtime
 	/** 可选的编译期布局路径映射，宏生成的运行时资源路径仍使用注解参数。 */
 	public static var resolveLayoutFile:Null<String->String>;
 
 	/** 分别传入作者字段和原生布局字段，供集成层接入页面启动逻辑。 */
 	public static var extendFields:Null<(ClassType, String, Array<Field>, Array<Field>)->Array<Field>>;
+	#end
 
 	/**
 	 * 模块组件
@@ -105,12 +109,21 @@ class UIBuilder {
 			}),
 			pos: Context.currentPos(),
 		});
-		var layoutFile:String = resolveLayoutFile == null ? path : resolveLayoutFile(path);
-		layoutFile = getPath(layoutFile);
+		var layoutFile:String = getPath(
+			#if hxscript_runtime
+			resolveLayoutFile == null ? path : resolveLayoutFile(path)
+			#else
+			path
+			#end
+		);
 		var xml:Xml = Xml.parse(File.getContent(layoutFile));
-		Context.registerModuleDependency(localClass.module, FileSystem.fullPath(layoutFile));
 		var layoutFields:Array<Field> = fields.concat(parseXmlFields(xml));
-		return extendFields == null ? authoredFields.concat(layoutFields) : extendFields(localClass, path, authoredFields, layoutFields);
+		#if hxscript_runtime
+		Context.registerModuleDependency(localClass.module, FileSystem.fullPath(layoutFile));
+		if (extendFields != null)
+			return extendFields(localClass, path, authoredFields, layoutFields);
+		#end
+		return authoredFields.concat(layoutFields);
 	}
 
 	private static function getPath(path:String):String {

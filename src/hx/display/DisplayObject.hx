@@ -816,13 +816,32 @@ class DisplayObject extends EventDispatcher {
 	 */
 	public function onInit():Void {}
 
+	#if hxscript_runtime
+	/** 宿主集成层保存的脚本对象关联。 */
+	@:noCompletion public var scriptPeer(default, null):Dynamic;
+	private var _scriptOnAddToStage:Null<(Void->Void)->Void>;
+
+	/** 绑定脚本对象和入场回调。回调可通过参数执行原生入场实现。 */
+	@:noCompletion public function setScriptPeer(peer:Dynamic, ?onAddToStage:(Void->Void)->Void):Void {
+		scriptPeer = peer;
+		_scriptOnAddToStage = onAddToStage;
+	}
+	#end
+
 	private function __onAddToStage(stage:Stage):Void {
 		this.__stage = stage;
 		if (!__stageInit) {
 			__stageInit = true;
 			this.onStageInit();
 		}
+		#if hxscript_runtime
+		if (_scriptOnAddToStage == null)
+			this.onAddToStage();
+		else
+			_scriptOnAddToStage(this.onAddToStage);
+		#else
 		this.onAddToStage();
+		#end
 		if (this.hasEventListener(Event.ADDED_TO_STAGE))
 			this.dispatchEvent(new Event(Event.ADDED_TO_STAGE));
 	}
@@ -962,6 +981,9 @@ class DisplayObject extends EventDispatcher {
 	 */
 	public function dispose():Void {
 		isDisposed = true;
+		#if hxscript_runtime
+		setScriptPeer(null);
+		#end
 		filters = null;
 		blendFilter = null;
 		contextMenu = null;

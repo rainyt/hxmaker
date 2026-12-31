@@ -116,6 +116,7 @@ class WaterSurface3D extends Mesh3D {
 
 	public function disableReflection():Void {
 		if (reflection == null) return;
+		if (_scene != null) _scene.removeView(reflection);
 		reflection.target.dispose();
 		reflection = null;
 		material.texture = null;

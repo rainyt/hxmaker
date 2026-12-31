@@ -194,7 +194,44 @@ class Terrain3D extends Node3D {
 		return count;
 	}
 
-	private function build(column:Int, row:Int):Geometry3D {
+	/**
+	 * 分批构建下一片高度场。返回的任务每次最多构建指定数量的网格，
+	 * 全部就绪后一次提交几何、采样与碰撞范围。中途丢弃任务不影响现有地形。
+	 */
+	public function prepareHeights(values:Array<Float>):Int->Bool {
+		validateSamples(values, _heights.length);
+		var source:Array<Float> = values.copy();
+		var next:Array<Geometry3D> = [];
+		var previous:Int = revision;
+		var committed:Bool = false;
+		return function(budget:Int):Bool {
+			if (committed) return true;
+			if (budget < 1) throw "地形构建预算必须为正";
+			if (revision != previous || _pending.length != 0) throw "分批构建时地形已被修改";
+			while (budget-- > 0 && next.length < _chunks.length) {
+				var item:MeshChunk3D = _chunks[next.length];
+				next.push(build(item.column, item.row, source));
+			}
+			if (next.length < _chunks.length) return false;
+			for (chunk in _chunks) if (chunk.lod != null) throw "地形区块不能绑定独立 LOD";
+			_heights = source;
+			for (id in 0..._chunks.length) {
+				_chunks[id].replaceGeometry(next[id]);
+				if (_heightRanges != null) writeRange(id);
+			}
+			if (_heightRanges != null) {
+				var index:Int = _chunks.length;
+				while (index > 1) mergeRange(--index);
+			}
+			revision++;
+			committed = true;
+			return true;
+		};
+	}
+
+	private function build(column:Int, row:Int, ?source:Array<Float>):Geometry3D {
+		if (source == null) source = _heights;
+		var pitch:Int = columns + 1;
 		var x0:Int = column * chunkSize, z0:Int = row * chunkSize;
 		var x1:Int = x0 + Std.int(Math.min(chunkSize, columns - x0));
 		var z1:Int = z0 + Std.int(Math.min(chunkSize, rows - z0));
@@ -204,12 +241,12 @@ class Terrain3D extends Node3D {
 			var back:Int = z == 0 ? z : z - 1, front:Int = z == rows ? z : z + 1;
 			for (x in x0...(x1 + 1)) {
 				var left:Int = x == 0 ? x : x - 1, right:Int = x == columns ? x : x + 1;
-				var nx:Float = (sample(left, z) - sample(right, z)) / ((right - left) * cellSize);
-				var nz:Float = (sample(x, back) - sample(x, front)) / ((front - back) * cellSize);
+				var nx:Float = (source[z*pitch+left] - source[z*pitch+right]) / ((right - left) * cellSize);
+				var nz:Float = (source[back*pitch+x] - source[front*pitch+x]) / ((front - back) * cellSize);
 				var inv:Float = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
 				if (!(inv > 0)) throw "地形坡度超出有限范围";
 				vertices.push(x * cellSize);
-				vertices.push(sample(x, z));
+				vertices.push(source[z*pitch+x]);
 				vertices.push(z * cellSize);
 				vertices.push(1);
 				normals.push(nx * inv);

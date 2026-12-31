@@ -22,6 +22,8 @@ class ContextStats {
 	private static var __graphicRenderCount:Int = 0;
 
 	#if hxmaker_3d
+	private static var _cpuFrameSample:Int = -1;
+
 	/** 当前主场景的统计引用，由渲染后端在绑定和解绑时更新。 */
 	@:noCompletion public static var renderStats3D:RenderStats3D;
 	#end
@@ -66,6 +68,9 @@ class ContextStats {
 	}
 
 	public static function statsCpuStart():Void {
+		#if hxmaker_3d
+		_cpuFrameSample = -1;
+		#end
 		__cpuTimer = Timer.stamp();
 	}
 
@@ -117,7 +122,7 @@ class ContextStats {
 	}
 
 	/**
-	 * CPU使用率
+	 * 平均帧耗时占目标帧预算的比例
 	 */
 	public static var cpu(get, never):Float;
 
@@ -126,7 +131,7 @@ class ContextStats {
 	}
 
 	/**
-	 * 帧使用时间
+	 * 最近 180 帧的平均 CPU 耗时，单位为秒
 	 */
 	public static var frameUsedTime(get, never):Float;
 
@@ -137,16 +142,32 @@ class ContextStats {
 	}
 
 	public static function statsCpu():Void {
-		var now = Timer.stamp();
+		var now:Float = Timer.stamp();
 		__cpus.push(now - __cpuTimer);
 		if (__cpus.length > 180) {
 			__cpus.shift();
 		}
-		var all = 0.;
+		var all:Float = 0;
 		for (f in __cpus) {
 			all += f;
 		}
-		__frameUsedTime = all / __cpus.length;
+		updateCpuAverage(all / __cpus.length);
+		#if hxmaker_3d
+		_cpuFrameSample = __cpus.length - 1;
+		#end
+	}
+
+	#if hxmaker_3d
+	/** 将主舞台三维渲染的 CPU 耗时补入本帧样本，单位为秒。 */
+	@:noCompletion public static function statsCpuRender3D(seconds:Float):Void {
+		if (_cpuFrameSample < 0) return;
+		__cpus[_cpuFrameSample] += seconds;
+		updateCpuAverage(__frameUsedTime + seconds / __cpus.length);
+	}
+	#end
+
+	private static inline function updateCpuAverage(seconds:Float):Void {
+		__frameUsedTime = seconds;
 		__cpu = __frameUsedTime / (1 / Hxmaker.engine.frameRate);
 	}
 

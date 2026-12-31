@@ -7,10 +7,10 @@ class RenderTexture3D extends Texture3D {
 	@:allow(hx.display3d.Scene3D)
 	private var _writer:CameraView3D;
 	public var disposed(default, null):Bool = false;
-	public var revision(default, null):Int = 1;
 
 	public function new(width:Int, height:Int) {
 		super(width, height, null);
+		setRevision(1);
 	}
 
 	public function resize(w:Int, h:Int):Void {
@@ -22,7 +22,7 @@ class RenderTexture3D extends Texture3D {
 
 	/** 即使场景关闭自动重绘，也会在下一次提交时刷新该目标。 */
 	public function invalidate():Void {
-		revision++;
+		bumpRevision();
 		if (_writer != null) _writer._scene.requestRender();
 	}
 

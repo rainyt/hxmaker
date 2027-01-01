@@ -33,7 +33,7 @@ class Material3D {
 	public var reflectionProbe:ReflectionProbe3D;
 	/** 6.3 通用材质扩展：自定义着色器、顶点色、Toon/边缘光、描边与 Lightmap。默认关闭，不改变旧 PBR 路径。 */
 	public var shader(default, set):MaterialShader3D = null;
-	/** 自定义 shader 的 4 个 vec4 参数槽，长度固定 16；clone 时复制隔离。 */
+	/** 自定义 shader 的 8 个 vec4 参数槽，长度固定 32；前 4 个传给旧函数签名，其余通过 uShaderParams[4..7] 读取。clone 时复制隔离。 */
 	public var shaderParams(default, null):Array<Float>;
 	public var useVertexColor:Bool = false;
 	public var toon:Bool = false;
@@ -157,7 +157,7 @@ class Material3D {
 		copy.normalScale = normalScale;
 		copy.reflectionProbe = reflectionProbe;
 		copy.shader = shader;
-		if (shader != null) for (i in 0...16) copy.shaderParams[i] = shaderParams[i];
+		if (shader != null) for (i in 0...shaderParams.length) copy.shaderParams[i] = shaderParams[i];
 		copy.useVertexColor = useVertexColor;
 		copy.toon = toon;
 		copy.toonBands = toonBands;

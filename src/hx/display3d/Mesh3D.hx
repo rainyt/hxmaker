@@ -56,6 +56,16 @@ class Mesh3D extends Node3D {
 	@:allow(hx.display3d.Model3D) @:noCompletion public var skinBatch(default, null):hx.render3d.SkinBatch3D;
 	@:allow(hx.display3d.Model3D) @:noCompletion public var batchIndex(default, null):Int = 0;
 	private var _skinVersion:Int = -1;
+
+	/** 刚性蒙皮替换烘焙几何，同步绘制几何并让 LOD 重新判断。 */
+	@:allow(hx.display3d.Model3D)
+	private function setRigidGeometry(value:Geometry3D):Void {
+		if (geometry == value) return;
+		geometry = value;
+		drawGeometry = value;
+		_lodReady = false;
+		lodVersion++;
+	}
 	public var frustumCulling(default, set):Bool = true;
 
 	private function set_frustumCulling(value:Bool):Bool {

@@ -48,9 +48,12 @@ class MaterialShaderParam3D {
  *       vec3 albedo, vec4 p0, vec4 p1, vec4 p2, vec4 p3)
  * 仅接受程序内显式构造的源码，不从 GLB、URL 等外部数据读取。
  * customAlpha 返回逐片元的透明度倍率，网格仍需位于透明队列才会混合。
+ * 为保持旧着色器源码兼容，前 4 个参数槽仍按 p0~p3 传入上述函数；
+ * 第 5~8 个槽位不进入函数签名，由自定义代码直接读取 uShaderParams[4..7]。
  */
 class MaterialShader3D {
-	public static inline var MAX_PARAMS:Int = 4;
+	/** 自定义材质参数槽数量，对应 uShaderParams[MAX_PARAMS]；前 4 个为旧调用约定保留。 */
+	public static inline var MAX_PARAMS:Int = 8;
 	private static var _nextId:Int = 1;
 
 	public var id(default, null):Int;
@@ -75,7 +78,7 @@ class MaterialShader3D {
 		this.shadeCode = shade;
 		this.alphaCode = alpha;
 		var list:Array<MaterialShaderParam3D> = params == null ? [] : params.copy();
-		if (list.length > MAX_PARAMS) throw "自定义材质最多支持 4 个 vec4 参数槽";
+		if (list.length > MAX_PARAMS) throw "自定义材质最多支持 " + MAX_PARAMS + " 个 vec4 参数槽";
 		this.params = list;
 		var packed:Array<Float> = [for (_ in 0...MAX_PARAMS * 4) 0.0];
 		for (i in 0...list.length) {

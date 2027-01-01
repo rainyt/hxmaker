@@ -4,6 +4,7 @@ import hx.animation3d.AnimationPose3D;
 import hx.animation3d.AnimationClip3D;
 import hx.formats.gltf.GltfData.GltfNodeData;
 import hx.formats.gltf.GltfData.GltfSkinData;
+import hx.geom.Matrix3D;
 import hx.display3d.Model3D;
 import hx.formats.gltf.GltfData;
 import hx.formats.gltf.GltfData.GltfPrimitiveData;
@@ -15,12 +16,17 @@ import hx.render3d.SkinBatch3D.SkinBatchLayout3D;
 /** 共享源资产。实例只持有自己的节点、材质参数、姿态和关节矩阵。 */
 @:allow(hx.display3d.Model3D)
 @:allow(hx.scene3d.SceneWriter3D)
+@:allow(hx.render3d.RigidSkin3D)
 class ModelAsset {
 	private var _data:ModelLayout3D;
 	private var _geometry:Array<Array<Geometry3D>>;
 	private var _materials:Array<Material3D> = [];
 	private var _rest:AnimationPose3D;
 	private var _batchLayouts:Map<Int, Array<SkinBatchLayout3D>> = [];
+	/** 刚性蒙皮共享数据：关节表、各节点 rest 全局矩阵和按节点缓存的烘焙几何。 */
+	private var _rigidSkinData:GltfSkinData;
+	private var _restGlobals:Array<Matrix3D>;
+	private var _rigidGeometry:Array<haxe.ds.ObjectMap<Geometry3D, Geometry3D>>;
 	public var warnings(get, never):Array<String>;
 
 	private function get_warnings():Array<String> {
